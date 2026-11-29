@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  mediflow-voice:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mediflow-voice:latest
+    container_name: mediflow_voice_app
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      - DB_PATH=/app/data/mediflow.db
+      - DEFAULT_AVG_CONSULT_MINUTES=5
+    volumes:
+      - mediflow_data:/app/data
+
+volumes:
+  mediflow_data:
+    driver: local
