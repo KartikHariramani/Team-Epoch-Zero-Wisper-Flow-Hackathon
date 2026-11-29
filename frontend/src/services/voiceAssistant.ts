@@ -1,24 +1,12 @@
-import { SupportedLanguage, VoiceInteractionRequest, VoiceInteractionResponse } from '../types';
+import { VoiceInteractionRequest, VoiceInteractionResponse } from '../types';
+import { api } from './api';
 
 /**
  * Service to communicate with the MediFlow Voice Backend API.
- * Follows the canonical contracts established in WORK_DISTRIBUTION.md.
+ * Delegates to the unified API client while preserving Kamal's signature.
  */
 export async function sendVoiceInteraction(
   request: VoiceInteractionRequest
 ): Promise<VoiceInteractionResponse> {
-  const response = await fetch('/api/voice/interact', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(request)
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({ error: 'Voice interaction failed' }));
-    throw new Error(errorBody.error || `HTTP ${response.status}: Failed to process voice query`);
-  }
-
-  return response.json();
+  return api.interactVoice(request);
 }
