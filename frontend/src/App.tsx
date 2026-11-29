@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Mic,
-  MicOff,
   Volume2,
   Users,
   Clock,
@@ -10,10 +9,13 @@ import {
   Stethoscope,
   Activity,
   Languages,
-  RotateCcw
+  RotateCcw,
+  AlertCircle
 } from 'lucide-react';
-
-type Language = 'hi' | 'mr' | 'en';
+import { SupportedLanguage } from './types';
+import { useSpeechRecognition } from './hooks/useSpeechRecognition';
+import { useSpeechSynthesis } from './hooks/useSpeechSynthesis';
+import { sendVoiceInteraction } from './services/voiceAssistant';
 
 interface QueueStatus {
   tokenNumber: string | null;
@@ -28,13 +30,10 @@ interface QueueStatus {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'patient' | 'doctor'>('patient');
-  const [language, setLanguage] = useState<Language>('hi');
-  const [isListening, setIsListening] = useState(false);
-  const [transcript, setTranscript] = useState('');
+  const [language, setLanguage] = useState<SupportedLanguage>('hi');
   const [responseMessage, setResponseMessage] = useState(
     'नमस्ते! "डॉक्टर से मिलना है" या "मेरा नंबर कब आएगा" बोलें।'
   );
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [currentToken, setCurrentToken] = useState<string | null>('A-102');
   const [queueStatus, setQueueStatus] = useState<QueueStatus>({
     tokenNumber: 'A-102',
@@ -46,52 +45,52 @@ export default function App() {
     doctorName: 'Dr. Sharma (OPD 1)',
     calledToken: null
   });
-
   const [tokensList, setTokensList] = useState<any[]>([]);
-  const recognitionRef = useRef<any>(null);
 
-  // Initialize Web Speech Recognition
-  useEffect(() => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  // Kamal's Audio Hooks
+  const { isSpeaking, speak, replay } = useSpeechSynthesis();
 
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = true;
+  const handleVoiceQuery = async (queryText: string) => {
+    if (!queryText.trim()) return;
 
-      recognition.onstart = () => setIsListening(true);
-      recognition.onend = () => setIsListening(false);
+    try {
+      const data = await sendVoiceInteraction({
+        text: queryText,
+        language,
+        tokenNumber: currentToken || undefined
+      });
 
-      recognition.onresult = (event: any) => {
-        let currentTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          currentTranscript += event.results[i][0].transcript;
-        }
-        setTranscript(currentTranscript);
+      setResponseMessage(data.responseText);
+      if (data.audioPrompt) {
+        speak(data.responseText, language);
+      }
 
-        if (event.results[0].isFinal) {
-          handleVoiceQuery(currentTranscript);
-        }
-      };
-
-      recognition.onerror = (err: any) => {
-        console.warn('Speech recognition error:', err);
-        setIsListening(false);
-      };
-
-      recognitionRef.current = recognition;
+      if (data.data?.token?.tokenNumber) {
+        setCurrentToken(data.data.token.tokenNumber);
+      }
+    } catch (err: any) {
+      console.error('Voice interaction failed:', err);
+      const fallbackMsg = language === 'hi' 
+        ? 'क्षमा करें, सर्वर से संपर्क नहीं हो पाया। कृपया पुनः प्रयास करें।'
+        : language === 'mr'
+        ? 'माफ करा, सर्व्हरशी संपर्क होऊ शकला नाही.'
+        : 'Sorry, could not connect to server. Please try again.';
+      setResponseMessage(fallbackMsg);
     }
-  }, [language, currentToken]);
+  };
 
-  // Adjust recognition language dynamically
-  useEffect(() => {
-    if (recognitionRef.current) {
-      if (language === 'hi') recognitionRef.current.lang = 'hi-IN';
-      else if (language === 'mr') recognitionRef.current.lang = 'mr-IN';
-      else recognitionRef.current.lang = 'en-IN';
+  const {
+    transcript,
+    interimTranscript,
+    isListening,
+    error: speechError,
+    startListening,
+    stopListening
+  } = useSpeechRecognition({
+    onFinalTranscript: (finalText) => {
+      handleVoiceQuery(finalText);
     }
-  }, [language]);
+  });
 
   // Poll queue status periodically
   useEffect(() => {
@@ -120,64 +119,10 @@ export default function App() {
   }, [currentToken]);
 
   const toggleMic = () => {
-    if (!recognitionRef.current) {
-      alert('Web Speech API is not supported in this browser. Please use Google Chrome or Edge.');
-      return;
-    }
-
     if (isListening) {
-      recognitionRef.current.stop();
+      stopListening();
     } else {
-      setTranscript('');
-      try {
-        recognitionRef.current.start();
-      } catch (e) {
-        console.error('Failed to start speech recognition:', e);
-      }
-    }
-  };
-
-  const speakText = (text: string) => {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    if (language === 'hi') utterance.lang = 'hi-IN';
-    else if (language === 'mr') utterance.lang = 'mr-IN';
-    else utterance.lang = 'en-IN';
-
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const handleVoiceQuery = async (queryText: string) => {
-    if (!queryText.trim()) return;
-
-    try {
-      const res = await fetch('/api/voice/interact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: queryText,
-          language,
-          tokenNumber: currentToken
-        })
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setResponseMessage(data.responseText);
-        speakText(data.responseText);
-
-        if (data.data?.token?.tokenNumber) {
-          setCurrentToken(data.data.token.tokenNumber);
-        }
-      }
-    } catch (err) {
-      console.error('Voice interaction failed:', err);
+      startListening(language);
     }
   };
 
@@ -243,7 +188,7 @@ export default function App() {
             <Languages className="w-4 h-4 text-slate-400 ml-2" />
             <select
               value={language}
-              onChange={(e) => setLanguage(e.target.value as Language)}
+              onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
               className="bg-transparent text-xs text-white px-2 py-1 outline-none font-medium"
             >
               <option value="hi" className="bg-slate-800">हिन्दी (Hindi)</option>
@@ -274,6 +219,14 @@ export default function App() {
                 </div>
               </div>
             ) : null}
+
+            {/* Error Banner if mic denied */}
+            {speechError && (
+              <div className="w-full bg-rose-500/10 border border-rose-500/30 text-rose-300 p-3 rounded-2xl flex items-center gap-2 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                <span>{speechError}</span>
+              </div>
+            )}
 
             {/* Central Voice Pulsating Orb */}
             <div className="relative flex flex-col items-center">
@@ -308,10 +261,10 @@ export default function App() {
             </div>
 
             {/* Speech Transcript Indicator */}
-            {transcript && (
+            {(transcript || interimTranscript) && (
               <div className="bg-slate-800/80 border border-slate-700/60 px-4 py-2.5 rounded-2xl text-slate-300 text-sm max-w-md text-center">
                 <span className="text-slate-500 text-xs mr-2">You said:</span>
-                "{transcript}"
+                "{transcript || interimTranscript}"
               </div>
             )}
 
@@ -322,7 +275,7 @@ export default function App() {
                   <Volume2 className="w-4 h-4" /> Spoken Feedback
                 </span>
                 <button
-                  onClick={() => speakText(responseMessage)}
+                  onClick={replay}
                   className="flex items-center gap-1 text-slate-400 hover:text-white transition"
                   title="Replay Voice"
                 >
@@ -371,7 +324,6 @@ export default function App() {
                   <button
                     key={idx}
                     onClick={() => {
-                      setTranscript(prompt);
                       handleVoiceQuery(prompt);
                     }}
                     className="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 text-xs px-3 py-1.5 rounded-xl transition"

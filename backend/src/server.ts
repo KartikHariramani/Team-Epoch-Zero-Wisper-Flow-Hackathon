@@ -42,10 +42,11 @@ app.post('/api/voice/interact', (req: Request, res: Response) => {
 
   switch (intentResult.intent) {
     case 'REGISTER_PATIENT': {
-      const patientName = intentResult.entities.name || 'Patient';
+      const patientName = intentResult.entities.patientName || 'Patient';
       const token = QueueService.registerPatient(patientName, language);
       const queueStatus = QueueService.getQueueStatus(token.tokenNumber);
       responseText = getLocalizedResponse('REGISTER_PATIENT', language, {
+        patientName: intentResult.entities.patientName,
         tokenNumber: token.tokenNumber,
         ahead: queueStatus.ahead,
         minutes: queueStatus.estimatedMinutes
@@ -62,7 +63,8 @@ app.post('/api/voice/interact', (req: Request, res: Response) => {
       responseText = getLocalizedResponse(intentResult.intent, language, {
         tokenNumber: status.tokenNumber || 'A-101',
         ahead: status.ahead,
-        minutes: status.estimatedMinutes
+        minutes: status.estimatedMinutes,
+        status: status.status
       });
       responseData = { queueStatus: status };
       break;

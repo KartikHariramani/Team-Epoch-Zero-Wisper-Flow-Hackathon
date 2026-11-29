@@ -38,10 +38,12 @@ export interface IntentResult {
   intent: IntentType;
   confidence: number;
   entities: {
-    name?: string;
     tokenNumber?: string;
+    patientName?: string;
     department?: string;
   };
+  originalText: string;
+  normalizedText: string;
 }
 
 export interface VoiceInteractionRequest {
