@@ -1,4 +1,4 @@
-import { Doctor } from '../types';
+import { Doctor } from '../../types';
 
 export class WaitTimeService {
   /**

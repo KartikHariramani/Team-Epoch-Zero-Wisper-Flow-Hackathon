@@ -9,6 +9,7 @@ coverage/
 # Production Build Artifacts
 dist/
 build/
+backend/public/
 
 # Local Environment & Secrets
 .env
@@ -21,6 +22,7 @@ build/
 # SQLite Data & Cache
 data/*.db
 data/*.db-journal
+backend/data/
 *.sqlite
 *.sqlite3
 
