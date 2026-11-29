@@ -6,6 +6,10 @@ import { getLocalizedResponse } from './services/nlp/templates';
 import { QueueService } from './services/queue/queueService';
 import { db } from './database/db';
 import { VoiceInteractionRequest, VoiceInteractionResponse } from './types';
+import { queueRouter } from './routes/queue.routes';
+import { doctorRouter } from './routes/doctor.routes';
+import { reminderRouter } from './routes/reminder.routes';
+import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -24,11 +28,16 @@ app.get('/api/health', (req: Request, res: Response) => {
     product: 'MediFlow Voice',
     team: 'Team Epoch Zero',
     timestamp: new Date().toISOString(),
-    env: process.env.NODE_ENV || 'production'
+    env: process.env.NODE_ENV || 'production',
+    database: {
+      type: 'Persistent JSON/SQLite Store',
+      activeTokensCount: db.getTokens().filter(t => t.status === 'WAITING').length,
+      doctorsCount: db.getDoctors().length
+    }
   });
 });
 
-// Voice Interaction Pipeline Endpoint
+// Kamal's Voice Interaction Pipeline Endpoint
 app.post('/api/voice/interact', (req: Request, res: Response) => {
   const { text, language = 'hi', tokenNumber } = req.body as VoiceInteractionRequest;
 
@@ -99,53 +108,19 @@ app.post('/api/voice/interact', (req: Request, res: Response) => {
   return res.json(response);
 });
 
-// Direct Queue APIs
-app.post('/api/queue/register', (req: Request, res: Response) => {
-  const { patientName, language } = req.body;
-  const token = QueueService.registerPatient(patientName, language);
-  const status = QueueService.getQueueStatus(token.tokenNumber);
-  res.json({ token, status });
-});
+// Mount Modular Routes
+app.use('/api/queue', queueRouter);
+app.use('/api/doctor', doctorRouter);
+app.use('/api/reminders', reminderRouter);
 
-app.get('/api/queue/status/:tokenNumber?', (req: Request, res: Response) => {
-  const tokenNumber = req.params.tokenNumber;
-  const status = QueueService.getQueueStatus(tokenNumber);
-  res.json(status);
-});
-
-app.get('/api/queue/list', (req: Request, res: Response) => {
-  const tokens = db.getTokens();
-  const doctors = db.getDoctors();
-  res.json({
-    tokens,
-    doctors,
-    waitingCount: tokens.filter(t => t.status === 'WAITING').length,
-    calledToken: tokens.find(t => t.status === 'CALLED') || null
-  });
-});
-
-// Doctor Dashboard APIs
-app.post('/api/doctor/call-next', (req: Request, res: Response) => {
-  const result = QueueService.callNextPatient();
-  res.json(result);
-});
-
-app.post('/api/doctor/toggle-availability', (req: Request, res: Response) => {
-  const { isAvailable } = req.body;
-  const doctors = db.getDoctors();
-  if (doctors.length > 0) {
-    const updated = db.toggleDoctorAvailability(doctors[0].id, Boolean(isAvailable));
-    return res.json(updated);
-  }
-  return res.status(404).json({ error: 'No doctor found' });
-});
+// Centralized error handling
+app.use(errorHandler);
 
 // Fallback route to SPA index.html
 app.get('*', (req: Request, res: Response) => {
   const indexPath = path.join(publicDir, 'index.html');
   res.sendFile(indexPath, (err) => {
     if (err) {
-      // If frontend isn't built yet, output informative MediFlow landing
       res.send(`
         <!DOCTYPE html>
         <html lang="en">
@@ -174,7 +149,11 @@ app.get('*', (req: Request, res: Response) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`[MediFlow Voice] Server running on http://localhost:${PORT}`);
-  console.log(`[MediFlow Voice] Zero external credentials required. Healthcheck at /api/health`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`[MediFlow Voice] Server running on http://localhost:${PORT}`);
+    console.log(`[MediFlow Voice] Zero external credentials required. Healthcheck at /api/health`);
+  });
+}
+
+export default app;

@@ -1,27 +1,81 @@
 export type SupportedLanguage = 'hi' | 'mr' | 'en';
 
-export type TokenStatus = 'WAITING' | 'CALLED' | 'IN_CONSULTATION' | 'COMPLETED' | 'SKIPPED';
+export type TokenStatus = 'WAITING' | 'CALLED' | 'IN_CONSULTATION' | 'COMPLETED' | 'CANCELLED' | 'SKIPPED';
 
-export interface Token {
+export interface Patient {
   id: string;
-  tokenNumber: string;
-  patientName: string;
-  department: string;
+  fullName: string;
+  phoneNumber?: string;
+  age?: number;
   language: SupportedLanguage;
-  status: TokenStatus;
-  doctorId?: string;
   createdAt: string;
-  calledAt?: string;
-  completedAt?: string;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  description: string;
+  isActive: boolean;
 }
 
 export interface Doctor {
   id: string;
   name: string;
-  department: string;
+  departmentId: string;
   isAvailable: boolean;
-  avgConsultationMinutes: number;
-  currentToken?: string;
+  currentTokenId?: string;
+  currentTokenNumber?: string;
+  averageConsultationMinutes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Token {
+  id: string;
+  tokenNumber: string;
+  patientId: string;
+  patientName: string;
+  departmentId: string;
+  departmentName: string;
+  doctorId: string;
+  doctorName: string;
+  language: SupportedLanguage;
+  status: TokenStatus;
+  sequenceNumber: number;
+  registeredAt: string;
+  calledAt?: string;
+  completedAt?: string;
+  cancelledAt?: string;
+  skippedAt?: string;
+  createdAt: string;
+}
+
+export type ReminderEventType = 'TEN_MINUTE_WARNING' | 'CALLED';
+
+export interface ReminderEvent {
+  id: string;
+  tokenId: string;
+  tokenNumber: string;
+  eventType: ReminderEventType;
+  thresholdMinutes: number;
+  status: 'PENDING' | 'DELIVERED';
+  createdAt: string;
+  deliveredAt?: string;
+}
+
+export interface QueueStatusResponse {
+  tokenNumber: string | null;
+  status: TokenStatus | 'NO_ACTIVE_TOKEN';
+  position: number;
+  patientsAhead: number;
+  ahead: number; // Backwards compatible alias for Jayesh's UI
+  estimatedMinutes: number;
+  doctorId?: string;
+  doctorName: string;
+  isDoctorAvailable: boolean;
+  activeQueueCount: number;
+  calledToken: Token | null;
+  token: Token | null;
 }
 
 export type IntentType =
@@ -57,4 +111,14 @@ export interface VoiceInteractionResponse {
   responseText: string;
   audioPrompt: boolean;
   data?: any;
+}
+
+export interface ApiResponse<T = any> {
+  success: boolean;
+  message?: string;
+  data?: T;
+  error?: {
+    code: string;
+    details?: any;
+  };
 }
