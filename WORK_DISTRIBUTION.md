@@ -159,11 +159,11 @@ Jayesh owns the entire user-facing interface, visual accessibility, responsive d
    - Web App Manifest (`manifest.json`) and service worker configuration for home screen installation.
 
 #### Jayesh's Deliverables:
-- [ ] Fully responsive React + Tailwind CSS client interface.
-- [ ] Animated Voice Orb component with accessible visual feedback states.
-- [ ] Doctor Dashboard interface with real-time queue overview and call-next controls.
-- [ ] Notification banners for countdowns and call announcements with manual audio replay.
-- [ ] PWA manifest and mobile touch optimization.
+- [x] Fully responsive React + Tailwind CSS client interface.
+- [x] Animated Voice Orb component with accessible visual feedback states.
+- [x] Doctor Dashboard interface with real-time queue overview and call-next controls.
+- [x] Notification banners for countdowns and call announcements with manual audio replay.
+- [x] PWA manifest and mobile touch optimization.
 
 ---
 
