@@ -43,7 +43,7 @@ export const config = {
   adminPassword: process.env.ADMIN_PASSWORD || '',
   staffPassword: process.env.STAFF_PASSWORD || '',
   demoPassword: process.env.DEMO_PASSWORD || '',
-  allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map((s: string) => s.trim()).filter(Boolean),
   trustProxy: bool(process.env.TRUST_PROXY, false),
   seedDemo: bool(process.env.SEED_DEMO, false),
   notifyWebhookUrl: process.env.NOTIFY_WEBHOOK_URL || '',

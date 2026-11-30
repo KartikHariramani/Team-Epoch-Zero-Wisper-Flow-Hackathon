@@ -123,8 +123,8 @@ async function terminateProcess(pid: number, port: number): Promise<void> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  const flags = new Set(args.filter((a) => a.startsWith('-')));
-  const positional = args.filter((a) => !a.startsWith('-'));
+  const flags = new Set(args.filter((a: string) => a.startsWith('-')));
+  const positional = args.filter((a: string) => !a.startsWith('-'));
 
   const cmd = positional[0];
   const userArg = positional[1];

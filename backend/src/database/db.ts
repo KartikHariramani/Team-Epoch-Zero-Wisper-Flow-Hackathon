@@ -314,7 +314,7 @@ export class PersistentDatabase {
   public readArchive(date: string): any[] {
     const file = path.join(path.dirname(this.filePath), 'archive', `${date}.jsonl`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !fs.existsSync(file)) return [];
-    return fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    return fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean).map((l: string) => JSON.parse(l));
   }
 
   /* ───────── audit trail (append-only file, not part of the queue state) ───────── */
@@ -335,7 +335,7 @@ export class PersistentDatabase {
     try {
       const buf = Buffer.alloc(len);
       fs.readSync(fd, buf, 0, len, size - len);
-      return buf.toString('utf-8').split('\n').filter(Boolean).slice(-limit).reverse().flatMap((l) => {
+      return buf.toString('utf-8').split('\n').filter(Boolean).slice(-limit).reverse().flatMap((l: string) => {
         try { return [JSON.parse(l) as AuditEntry]; } catch { return []; }
       });
     } finally { fs.closeSync(fd); }
