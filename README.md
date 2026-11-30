@@ -6,7 +6,6 @@
 
 A voice-first, multilingual healthcare outpatient queue assistance prototype designed to break digital literacy, language, and accessibility barriers for hospital patients.
 
-[![Docker Compose](https://img.shields.io/badge/Docker_Compose-Ready-blue.svg)](file:///docker-compose.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-LTS-green.svg)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](file:///LICENSE)
@@ -55,7 +54,7 @@ Voice is humanity's most natural interface. For an elderly grandparent who canno
 | **Text-to-Speech (TTS)** | Audible localized feedback using `speechSynthesis` with read-along captions. | `Implemented` |
 | **Doctor / Reception Dashboard** | Interface to call next patient, mark completed, and toggle availability. | `Implemented` |
 | **10-Minute Voice Reminders** | Proactive alerts when a patient's turn is imminent. | `Implemented` |
-| **Docker Compose Readiness** | Zero-config, single-command container deployment on port 5000. | `Implemented` |
+| **Local setup** | Run the frontend and backend directly with Node.js. | `Implemented` |
 | **Offline WebAssembly STT** | Embedded Whisper small model for 100% offline edge recognition. | `Planned` |
 | **SMS / WhatsApp Gateway** | Real-time SMS notifications for patients away from the clinic. | `Planned` |
 
@@ -111,13 +110,13 @@ flowchart TB
     Express["Express Server (Node.js + TypeScript)"]
     NLP["Modular NLP Engine (Normalizer + Intent Parser)"]
     QueueMgr["Queue & Wait Time Calculator"]
-    SQLite[("SQLite Database (mediflow.db)")]
+    Data[("Local JSON data file")]
 
     Client <--> WebSpeech
     Client -->|"POST /api/voice/interact"| Express
     Express --> NLP
     NLP --> QueueMgr
-    QueueMgr <--> SQLite
+    QueueMgr <--> Data
     Express -->|"JSON Response"| Client
 ```
 
@@ -126,28 +125,25 @@ flowchart TB
 ## 10. Technology Stack
 - **Frontend:** React 18, Vite, TypeScript, Tailwind CSS, Lucide Icons
 - **Backend:** Node.js, Express, TypeScript
-- **Database:** SQLite3 with persistent Docker volume
+- **Database:** Local JSON file in `backend/data/`
 - **Speech Capture & Vocalization:** Web Speech API (`SpeechRecognition` & `SpeechSynthesis`)
-- **Containerization:** Multi-stage Dockerfile, Docker Compose
+- **Runtime:** Node.js and npm; no container runtime or database service required
 
 ---
 
 ## 11. Project Structure
 ```text
 Team-Epoch-Zero-Wisper-Flow-Hackathon/
-├── Dockerfile                  # Multi-stage production container
-├── docker-compose.yml          # Zero-config Docker orchestration
-├── .dockerignore               # Docker build exclusions
 ├── .gitignore                  # Git exclusions
 ├── .env.example                # Documented configuration defaults
 ├── PLAN.md                     # Comprehensive 39-section technical execution plan
 ├── README.md                   # Project documentation
-├── backend/                    # Express + SQLite backend
+├── backend/                    # Express + local JSON-file backend
 │   ├── package.json
 │   ├── tsconfig.json
 │   └── src/
 │       ├── server.ts           # Express application entrypoint
-│       ├── database/           # SQLite connection & schema init
+│       ├── database/           # Persistent queue and staff data
 │       ├── routes/             # REST endpoints (voice, queue, doctor)
 │       └── services/           # Business logic (NLP, Queue, WaitTime)
 └── frontend/                   # React + Vite frontend
@@ -172,52 +168,37 @@ Team-Epoch-Zero-Wisper-Flow-Hackathon/
 ## 13. Installation & Getting Started
 
 ### Prerequisites
-- [Docker](https://docs.docker.com/get-docker/) and [Docker Compose](https://docs.docker.com/compose/) OR
 - [Node.js](https://nodejs.org/) v18+ and `npm`
 
 ---
 
-### Method 1: Run with Docker Compose (Recommended)
-You do not need to configure any API keys or `.env` files.
+### Run locally
 
-```bash
-# 1. Clone the repository
-git clone https://github.com/KartikHariramani/Team-Epoch-Zero-Wisper-Flow-Hackathon.git
-cd Team-Epoch-Zero-Wisper-Flow-Hackathon
+Create `.env` from `.env.example` if you do not already have one, then edit the settings you need. Start the backend in one terminal:
 
-# 2. Start the application
-docker compose up --build
-```
-Open your browser at: **`http://localhost:5000`**
-
----
-
-### Method 2: Local Development Setup
-
-```bash
-# In terminal 1: Start Backend
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 cd backend
 npm install
 npm run dev
+```
 
-# In terminal 2: Start Frontend
+In a second terminal, from the project directory, start the frontend:
+
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
+Open the URL printed by Vite (usually **`http://localhost:3000`**). If no admin exists yet, the first-run password appears in the backend terminal. To reset an existing admin, stop the backend and run `npm run admin:reset -- admin` from `backend`; it builds the reset command, updates the local database, and prints a temporary password.
+
 ---
 
 ## 14. Environment Variables
-MediFlow Voice requires **zero** external API keys. Safe defaults are loaded automatically.
+Most features work with safe defaults. Sarvam speech generation requires `SARVAM_API_KEY` in `.env`.
 
-See [`.env.example`](file:///.env.example):
-```env
-PORT=5000
-NODE_ENV=production
-DB_PATH=./data/mediflow.db
-DEFAULT_AVG_CONSULT_MINUTES=5
-```
+See [`.env.example`](.env.example) for the available settings. The backend loads this file automatically when started locally.
 
 ---
 

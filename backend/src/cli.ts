@@ -1,7 +1,6 @@
 /**
  * Offline admin recovery. STOP the server first (it keeps the database in memory and would overwrite this change).
- *   node dist/cli.js reset-admin [username]          -> prints a new temporary password
- *   NEW_PASSWORD=... node dist/cli.js reset-admin    -> uses the given temporary password (min 6 chars; it is temporary and must be changed at first sign-in)
+ *   npm run admin:reset -- [username] -> prints a new temporary password
  */
 import { config } from './config';
 import { db, newId, nowIso } from './database/db';
@@ -13,8 +12,7 @@ if (cmd !== 'reset-admin') {
   process.exit(2);
 }
 const username = (userArg || config.adminUsername).toLowerCase();
-const password = process.env.NEW_PASSWORD || randomPassword();
-if (password.length < 6) { process.stderr.write('NEW_PASSWORD must be at least 6 characters.\n'); process.exit(2); }
+const password = randomPassword();
 
 let user = db.getStaffByUsername(username);
 if (!user) {

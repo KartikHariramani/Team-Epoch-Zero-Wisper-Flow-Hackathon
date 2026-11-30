@@ -9,7 +9,7 @@
     "dev": "ts-node src/server.ts",
     "test": "npm run build && node test/integration.test.js",
     "test:nlp": "node test_nlp.js",
-    "admin:reset": "node dist/cli.js reset-admin"
+    "admin:reset": "npm run build && node dist/cli.js reset-admin"
   },
   "dependencies": {
     "cors": "^2.8.5",

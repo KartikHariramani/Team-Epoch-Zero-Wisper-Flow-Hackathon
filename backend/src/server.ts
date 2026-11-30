@@ -35,7 +35,7 @@ app.use(express.static(publicDir, {
   }
 }));
 
-// Liveness/readiness for Docker & load balancers. No patient data.
+// Liveness/readiness for monitoring and reverse proxies. No patient data.
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'healthy', product: 'MediFlow Voice', time: new Date().toISOString(), uptimeSec: Math.round(process.uptime()) });
 });
@@ -70,7 +70,7 @@ export function start(port = config.port) {
       db.bootstrapNotice = null;
     }
     if (db.adminPasswordIgnored) {
-      logger.warn('ADMIN_PASSWORD is set but an admin account already exists in the data volume, so it was NOT applied. ADMIN_PASSWORD only seeds the very first admin. To set a new admin password run: docker compose stop mediflow && docker compose run --rm mediflow node dist/cli.js reset-admin');
+      logger.warn('ADMIN_PASSWORD is set but an admin account already exists in the database, so it was NOT applied. ADMIN_PASSWORD only seeds the very first admin. Stop the server and run `npm run admin:reset -- admin` from the backend directory to reset it.');
     }
     if (config.isProd && !config.sessionSecret) logger.warn('SESSION_SECRET is not set; using a generated secret stored in the database file. Set it explicitly for multi-instance deployments.');
     if (config.isProd && config.allowedOrigins.length === 0 && !config.trustProxy) logger.warn('Running without TRUST_PROXY: behind a reverse proxy every client will share one rate-limit bucket. Set TRUST_PROXY=true.');
