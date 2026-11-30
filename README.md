@@ -1,4 +1,7 @@
 # MediFlow Voice
+
+> **Hospital deployment:** see [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for roles, daily workflow, security model and the go-live checklist. The old unauthenticated demo endpoints (`/api/queue/list`, `/api/doctor/*`, anonymous status) no longer exist.
+> Quick demo with sample data: `SEED_DEMO=true` (accounts `admin`, `reception`, `dr.sharma`, `dr.verma`, password `Demo@12345!`). Screens: patient `/`, staff `/#/staff`, lobby TV `/#/display`.
 > **Your Hospital. Your Language. Your Voice.**
 
 A voice-first, multilingual healthcare outpatient queue assistance prototype designed to break digital literacy, language, and accessibility barriers for hospital patients.
