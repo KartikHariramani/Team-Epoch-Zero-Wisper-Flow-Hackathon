@@ -1,141 +1,63 @@
 export type SupportedLanguage = 'hi' | 'mr' | 'en';
-
 export type TokenStatus = 'WAITING' | 'CALLED' | 'IN_CONSULTATION' | 'COMPLETED' | 'CANCELLED' | 'SKIPPED';
+export type Priority = 'NORMAL' | 'PRIORITY' | 'EMERGENCY';
+export type StaffRole = 'ADMIN' | 'RECEPTION' | 'DOCTOR';
 
-export interface Patient {
-  id: string;
-  fullName: string;
-  phoneNumber?: string;
-  age?: number;
-  language: SupportedLanguage;
-  createdAt: string;
-}
-
-export interface Department {
-  id: string;
-  name: string;
-  description: string;
-  isActive: boolean;
-}
-
-export interface Doctor {
-  id: string;
-  name: string;
-  departmentId?: string;
-  department?: string;
-  isAvailable: boolean;
-  currentTokenId?: string;
-  currentTokenNumber?: string;
-  currentToken?: string;
-  averageConsultationMinutes?: number;
-  avgConsultationMinutes?: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface Token {
-  id: string;
-  tokenNumber: string;
-  patientId?: string;
-  patientName: string;
-  departmentId?: string;
-  departmentName?: string;
-  department?: string;
-  doctorId?: string;
-  doctorName?: string;
-  language: SupportedLanguage;
-  status: TokenStatus;
-  sequenceNumber?: number;
-  registeredAt?: string;
-  calledAt?: string;
-  completedAt?: string;
-  cancelledAt?: string;
-  skippedAt?: string;
-  createdAt?: string;
-}
-
-export type ReminderEventType = 'TEN_MINUTE_WARNING' | 'CALLED';
-
-export interface ReminderEvent {
-  id: string;
-  tokenId: string;
-  tokenNumber: string;
-  eventType: ReminderEventType;
-  thresholdMinutes: number;
-  status: 'PENDING' | 'DELIVERED';
-  createdAt: string;
-  deliveredAt?: string;
-}
-
-export interface QueueStatusResponse {
+/** What a patient sees about their own token (proved with token + PIN). */
+export interface PatientStatus {
   tokenNumber: string | null;
-  status: TokenStatus | 'NO_ACTIVE_TOKEN' | string;
+  status: TokenStatus | 'NO_ACTIVE_TOKEN';
   position: number;
   patientsAhead: number;
   ahead: number;
   estimatedMinutes: number;
   doctorId?: string;
   doctorName: string;
+  roomLabel?: string;
+  departmentName?: string;
   isDoctorAvailable: boolean;
+  breakReason?: string;
   activeQueueCount: number;
-  calledToken: Token | null;
-  token: Token | null;
+  callCount: number;
+  lastCalledAt?: string;
+  priority?: Priority;
+  nowServing?: string | null;
+  token: { tokenNumber: string; status: TokenStatus; doctorName: string; departmentName: string; patientName?: string } | null;
 }
 
-export interface QueueListResponse {
-  success: boolean;
-  tokens: Token[];
-  doctors: Doctor[];
-  waitingCount: number;
-  calledToken: Token | null;
+export interface PatientCreds { tokenNumber: string; pin: string }
+
+export interface DepartmentInfo { id: string; name: string; tokenPrefix: string; doctors: number; doctorsOnDuty: number }
+export interface PublicInfo { hospitalName: string; registrationMode: 'open' | 'staff_only'; departments: DepartmentInfo[] }
+
+export interface BoardDoctor {
+  doctorId: string; doctorName: string; roomLabel: string; department: string; isAvailable: boolean; breakReason: string | null;
+  nowServing: string | null; nowStatus: TokenStatus | null; callCount: number; lastCalledAt: string | null;
+  nextUp: string[]; waitingCount: number; avgMinutes: number;
 }
+export interface Board { hospitalName: string; date: string; updatedAt: string; doctors: BoardDoctor[] }
 
-export type IntentType =
-  | 'REGISTER_PATIENT'
-  | 'CHECK_WAIT_TIME'
-  | 'CHECK_QUEUE_POSITION'
-  | 'CHECK_TOKEN_STATUS'
-  | 'CHECK_DOCTOR_STATUS'
-  | 'REPEAT_INFORMATION'
-  | 'HELP'
-  | 'UNKNOWN';
+export interface Staff { id: string; username: string; displayName: string; role: StaffRole; doctorId: string | null; mustChangePassword: boolean; isActive?: boolean; lastLoginAt?: string }
 
-export interface IntentResult {
-  intent: IntentType;
-  confidence: number;
-  entities: {
-    tokenNumber?: string;
-    patientName?: string;
-    department?: string;
-  };
-  originalText: string;
-  normalizedText: string;
+export interface StaffToken {
+  id: string; tokenNumber: string; patientName: string; patientAge?: number; phoneNumber?: string; language: SupportedLanguage;
+  departmentId: string; departmentName: string; doctorId: string; doctorName: string; status: TokenStatus; priority: Priority; priorityReason?: string;
+  source: string; registeredAt: string; queuedAt: string; calledAt?: string; startedAt?: string; completedAt?: string; callCount: number;
+  position: number; estimatedMinutes: number; registeredBy?: string;
 }
-
-export interface VoiceInteractionRequest {
-  text: string;
-  language: SupportedLanguage;
-  tokenNumber?: string;
+export interface StaffDoctor {
+  id: string; name: string; departmentId: string; department: string; roomLabel: string; isActive: boolean; isAvailable: boolean; breakReason?: string;
+  averageConsultationMinutes: number; avgMinutes: number; waitingCount: number; active: StaffToken | null; nextToken: string | null;
 }
+export interface Department { id: string; name: string; description: string; tokenPrefix: string; isActive: boolean }
+export interface Snapshot { date: string; hospitalName: string; doctors: StaffDoctor[]; tokens: StaffToken[]; departments: Department[] }
 
+export interface ReportDoctor { doctorId: string; doctorName: string; registered: number; completed: number; cancelled: number; noShow: number; stillOpen: number; emergency: number; avgWaitMinutes: number | null; avgConsultMinutes: number | null }
+export interface Report { date: string; totals: { registered: number; completed: number; cancelled: number; noShow: number; stillOpen: number }; doctors: ReportDoctor[] }
+export interface AuditEntry { at: string; actor: string; role: string; action: string; target?: string; details?: Record<string, unknown>; ip?: string }
+
+export interface VoiceInteractionRequest { text: string; language: SupportedLanguage; tokenNumber?: string; pin?: string }
 export interface VoiceInteractionResponse {
-  intent: IntentType;
-  responseText: string;
-  audioPrompt: boolean;
-  data?: {
-    token?: Token;
-    queueStatus?: QueueStatusResponse;
-    doctor?: Doctor;
-    [key: string]: any;
-  };
-}
-
-export interface ApiResponse<T = any> {
-  success: boolean;
-  message?: string;
-  data?: T;
-  error?: {
-    code: string;
-    details?: any;
-  };
+  intent: string; responseText: string; audioPrompt: boolean;
+  data?: { token?: { tokenNumber: string }; pin?: string; queueStatus?: PatientStatus; needName?: boolean; needToken?: boolean; staffOnly?: boolean; credentialsRejected?: boolean };
 }

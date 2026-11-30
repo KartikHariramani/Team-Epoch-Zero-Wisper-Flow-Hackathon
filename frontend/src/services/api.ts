@@ -1,144 +1,127 @@
 import {
-  SupportedLanguage,
-  Token,
-  Doctor,
-  QueueStatusResponse,
-  QueueListResponse,
-  ReminderEvent,
-  VoiceInteractionRequest,
-  VoiceInteractionResponse
+  AuditEntry, Board, Department, PatientCreds, PatientStatus, PublicInfo, Report, Snapshot, Staff, StaffDoctor, StaffToken, SupportedLanguage,
+  Priority, VoiceInteractionRequest, VoiceInteractionResponse
 } from '../types';
 
-const BASE_URL = '/api';
-
-/**
- * Robust HTTP request helper that wraps JSON parse and descriptive error handling.
- */
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${BASE_URL}${endpoint}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {})
-  };
-
-  const response = await fetch(url, {
-    ...options,
-    headers
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({}));
-    const message =
-      errorBody.error?.message ||
-      errorBody.error ||
-      errorBody.message ||
-      `HTTP ${response.status}: Failed request to ${endpoint}`;
-    throw new Error(message);
-  }
-
-  return response.json();
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code?: string, public retryAfterSec?: number) { super(message); }
 }
 
+export async function synthesizeSpeech(text: string, language: SupportedLanguage): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch('/api/voice/speech', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, language }),
+      cache: 'no-store'
+    });
+  } catch {
+    throw new ApiError('Cannot reach the server. Check the network.', 0, 'NETWORK');
+  }
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({} as any));
+    throw new ApiError(typeof j.message === 'string' ? j.message : `Request failed (${res.status})`, res.status, j.error?.code);
+  }
+  return res.blob();
+}
+
+/* ───────── staff session (sessionStorage: dies with the browser tab on shared hospital PCs) ───────── */
+const STAFF_KEY = 'mediflow.staff.session';
+let staffToken: string | null = null;
+let onStaffUnauthorized: (() => void) | null = null;
+try { staffToken = window.sessionStorage.getItem(STAFF_KEY); } catch { /* storage blocked */ }
+
+export const staffSession = {
+  get: () => staffToken,
+  set(token: string | null) {
+    staffToken = token;
+    try { token ? window.sessionStorage.setItem(STAFF_KEY, token) : window.sessionStorage.removeItem(STAFF_KEY); } catch { /* ignore */ }
+  },
+  onUnauthorized(fn: (() => void) | null) { onStaffUnauthorized = fn; }
+};
+
+async function request<T>(endpoint: string, opts: { method?: string; body?: unknown; headers?: Record<string, string>; staff?: boolean; raw?: boolean } = {}): Promise<T> {
+  const headers: Record<string, string> = { ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) };
+  if (opts.staff && staffToken) headers.Authorization = `Bearer ${staffToken}`;
+  let res: Response;
+  try {
+    res = await fetch(`/api${endpoint}`, { method: opts.method || 'GET', headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
+  } catch {
+    throw new ApiError('Cannot reach the server. Check the network.', 0, 'NETWORK');
+  }
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({} as any));
+    const message = typeof j.message === 'string' && j.message ? j.message : `Request failed (${res.status})`;
+    const err = new ApiError(message, res.status, j.error?.code, j.error?.details?.retryAfterSec);
+    if (res.status === 401 && opts.staff && onStaffUnauthorized) onStaffUnauthorized();
+    throw err;
+  }
+  return (opts.raw ? (res as unknown) : await res.json()) as T;
+}
+
+const credHeaders = (c: PatientCreds) => ({ 'X-Token-Number': c.tokenNumber, 'X-Token-Pin': c.pin });
+const post = <T>(url: string, body: unknown = {}, staff = true) => request<T>(url, { method: 'POST', body, staff });
+
 export const api = {
-  // --- Voice Interaction (Kamal + Jayesh integration) ---
-  interactVoice: async (payload: VoiceInteractionRequest): Promise<VoiceInteractionResponse> => {
-    return request<VoiceInteractionResponse>('/voice/interact', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-  },
+  /* ───── public ───── */
+  publicInfo: () => request<PublicInfo & { success: boolean }>('/public/info'),
+  board: () => request<Board & { success: boolean }>('/public/board'),
 
-  // --- Queue Services (Keshava + Jayesh) ---
-  registerPatient: async (
-    patientName: string,
-    language: SupportedLanguage = 'hi',
-    departmentId?: string,
-    phoneNumber?: string
-  ): Promise<{ token: Token; status: QueueStatusResponse }> => {
-    const data = await request<{
-      success: boolean;
-      data: { token: Token; status: QueueStatusResponse };
-      token: Token;
-      status: QueueStatusResponse;
-    }>('/queue/register', {
-      method: 'POST',
-      body: JSON.stringify({ patientName, language, departmentId, phoneNumber })
-    });
-    return data.data || { token: data.token, status: data.status };
-  },
+  /* ───── patient ───── */
+  register: (p: { patientName: string; language: SupportedLanguage; phoneNumber?: string; departmentId?: string }) =>
+    request<{ token: { tokenNumber: string }; pin: string; status: PatientStatus }>('/queue/register', { method: 'POST', body: p }),
+  patientStatus: (c: PatientCreds) => request<PatientStatus>('/queue/me', { headers: credHeaders(c) }),
+  releaseToken: (c: PatientCreds) => request<{ success: boolean }>('/queue/cancel', { method: 'POST', headers: credHeaders(c), body: {} }),
+  interactVoice: (p: VoiceInteractionRequest) => request<VoiceInteractionResponse>('/voice/interact', { method: 'POST', body: p }),
 
-  getQueueStatus: async (tokenNumber?: string | null): Promise<QueueStatusResponse> => {
-    const endpoint = tokenNumber ? `/queue/status/${encodeURIComponent(tokenNumber)}` : '/queue/status';
-    return request<QueueStatusResponse>(endpoint);
-  },
+  /* ───── staff auth ───── */
+  login: (username: string, password: string) =>
+    request<{ token: string; staff: Staff; hospitalName: string }>('/auth/login', { method: 'POST', body: { username, password } }),
+  me: () => request<{ staff: Staff; hospitalName: string }>('/auth/me', { staff: true }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    post<{ token: string; staff: Staff }>('/auth/change-password', { currentPassword, newPassword }),
+  logout: () => post<{ success: boolean }>('/auth/logout'),
 
-  getQueueList: async (): Promise<QueueListResponse> => {
-    return request<QueueListResponse>('/queue/list');
-  },
+  /* ───── staff queue ───── */
+  snapshot: () => request<Snapshot & { success: boolean }>('/staff/snapshot', { staff: true }),
+  staffRegister: (b: { patientName: string; phoneNumber?: string; age?: number; language: SupportedLanguage; departmentId: string; doctorId?: string; priority: Priority; priorityReason?: string }) =>
+    post<{ token: StaffToken; pin: string; status: PatientStatus }>('/staff/register', b),
+  cancelToken: (tokenNumber: string, reason?: string) => post<{ token: StaffToken }>('/staff/tokens/cancel', { tokenNumber, reason }),
+  transferToken: (tokenNumber: string, doctorId: string) => post<{ token: StaffToken }>('/staff/tokens/transfer', { tokenNumber, doctorId }),
+  setPriority: (tokenNumber: string, priority: Priority, reason?: string) => post<{ token: StaffToken }>('/staff/tokens/priority', { tokenNumber, priority, reason }),
+  reissuePin: (tokenNumber: string) => post<{ token: StaffToken; pin: string }>('/staff/tokens/reissue-pin', { tokenNumber }),
+  requeueToken: (tokenNumber: string) => post<{ token: StaffToken }>('/staff/tokens/requeue', { tokenNumber }),
+  setAvailability: (isAvailable: boolean, reason?: string, doctorId?: string) =>
+    post<{ doctor: StaffDoctor }>('/staff/doctor/availability', { isAvailable, reason, doctorId }),
 
-  cancelToken: async (tokenNumber: string): Promise<{ success: boolean; message: string }> => {
-    return request<{ success: boolean; message: string }>('/queue/cancel', {
-      method: 'POST',
-      body: JSON.stringify({ tokenNumber })
-    });
-  },
+  /* ───── doctor cabin ───── */
+  callNext: (doctorId?: string) => post<{ calledToken: StaffToken | null; remainingWaiting: number }>('/staff/doctor/call-next', { doctorId }),
+  startConsultation: (tokenNumber: string, doctorId?: string) => post<{ token: StaffToken }>('/staff/doctor/start', { tokenNumber, doctorId }),
+  completeConsultation: (tokenNumber: string, callNext = false, doctorId?: string) =>
+    post<{ token: StaffToken; calledToken: StaffToken | null }>('/staff/doctor/complete', { tokenNumber, callNext, doctorId }),
+  markNoShow: (tokenNumber: string, doctorId?: string) => post<{ token: StaffToken }>('/staff/doctor/no-show', { tokenNumber, doctorId }),
+  recall: (tokenNumber: string, doctorId?: string) => post<{ token: StaffToken }>('/staff/doctor/recall', { tokenNumber, doctorId }),
 
-  // --- Doctor Cabin Services ---
-  callNextPatient: async (
-    doctorId?: string
-  ): Promise<{ success: boolean; calledToken: Token | null; remainingWaiting: number }> => {
-    const data = await request<any>('/doctor/call-next', {
-      method: 'POST',
-      body: JSON.stringify({ doctorId })
-    });
-    return {
-      success: data.success,
-      calledToken: data.calledToken || data.data?.calledToken || null,
-      remainingWaiting: data.remainingWaiting ?? data.data?.remainingWaiting ?? 0
-    };
-  },
-
-  completeConsultation: async (
-    tokenNumber: string,
-    doctorId?: string
-  ): Promise<{ success: boolean; message: string; data: Token }> => {
-    return request<any>('/doctor/complete', {
-      method: 'POST',
-      body: JSON.stringify({ tokenNumber, doctorId })
-    });
-  },
-
-  toggleDoctorAvailability: async (
-    isAvailable: boolean,
-    doctorId?: string
-  ): Promise<{ success: boolean; doctor: Doctor }> => {
-    const data = await request<any>('/doctor/toggle-availability', {
-      method: 'POST',
-      body: JSON.stringify({ isAvailable, doctorId })
-    });
-    return {
-      success: data.success,
-      doctor: data.doctor || data.data
-    };
-  },
-
-  getDoctorsList: async (): Promise<Doctor[]> => {
-    const data = await request<any>('/doctor/list');
-    return data.doctors || data.data || [];
-  },
-
-  // --- Reminders & Notifications ---
-  getPendingReminders: async (tokenNumber?: string | null): Promise<ReminderEvent[]> => {
-    const endpoint = tokenNumber
-      ? `/reminders/pending/${encodeURIComponent(tokenNumber)}`
-      : '/reminders/pending';
-    const data = await request<any>(endpoint);
-    return data.reminders || data.data || [];
-  },
-
-  // --- System Health ---
-  checkHealth: async () => {
-    return request<any>('/health');
+  /* ───── admin ───── */
+  adminDoctors: () => request<{ doctors: StaffDoctor[] }>('/admin/doctors', { staff: true }),
+  adminCreateDoctor: (b: { name: string; departmentId: string; roomLabel: string; averageConsultationMinutes: number }) => post<{ doctor: StaffDoctor }>('/admin/doctors', b),
+  adminUpdateDoctor: (id: string, b: Record<string, unknown>) => request<{ doctor: StaffDoctor }>(`/admin/doctors/${id}`, { method: 'PATCH', body: b, staff: true }),
+  adminCreateDepartment: (b: { name: string; tokenPrefix: string; description?: string }) => post<{ department: Department }>('/admin/departments', b),
+  adminUpdateDepartment: (id: string, b: Record<string, unknown>) => request<{ department: Department }>(`/admin/departments/${id}`, { method: 'PATCH', body: b, staff: true }),
+  adminStaff: () => request<{ staff: Staff[] }>('/admin/staff', { staff: true }),
+  adminCreateStaff: (b: { username: string; displayName: string; role: string; doctorId?: string }) => post<{ staff: Staff; temporaryPassword: string }>('/admin/staff', b),
+  adminResetPassword: (id: string) => post<{ temporaryPassword: string }>(`/admin/staff/${id}/reset-password`),
+  adminSetStaffActive: (id: string, isActive: boolean) => request<{ staff: Staff }>(`/admin/staff/${id}`, { method: 'PATCH', body: { isActive }, staff: true }),
+  adminAudit: (limit = 200) => request<{ entries: AuditEntry[] }>(`/admin/audit?limit=${limit}`, { staff: true }),
+  adminReport: (date: string) => request<Report & { success: boolean }>(`/admin/report?date=${encodeURIComponent(date)}`, { staff: true }),
+  async downloadReportCsv(date: string) {
+    const res = await request<Response>(`/admin/report?date=${encodeURIComponent(date)}&format=csv`, { staff: true, raw: true });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `mediflow-${date}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 };
 

@@ -1,93 +1,54 @@
 import React from 'react';
-import { Languages, Check } from 'lucide-react';
 import { SupportedLanguage } from '../types';
+import { LANGUAGE_LABELS, t } from '../i18n';
 
 export interface LanguageSelectorProps {
   selectedLanguage: SupportedLanguage;
   onLanguageChange: (language: SupportedLanguage) => void;
+  /** Smaller pill used in the header. */
   compact?: boolean;
+  /** 'dark' sits on the near-black frame; 'light' on cream surfaces. */
+  tone?: 'dark' | 'light';
 }
 
-interface LanguageOption {
-  code: SupportedLanguage;
-  nativeLabel: string;
-  subLabel: string;
-  badge: string;
-}
+const ORDER: SupportedLanguage[] = ['hi', 'mr', 'en'];
 
-const LANGUAGES: LanguageOption[] = [
-  { code: 'hi', nativeLabel: 'हिन्दी', subLabel: 'Hindi', badge: 'HI' },
-  { code: 'mr', nativeLabel: 'मराठी', subLabel: 'Marathi', badge: 'MR' },
-  { code: 'en', nativeLabel: 'English', subLabel: 'English', badge: 'EN' }
-];
-
-export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
-  selectedLanguage,
-  onLanguageChange,
-  compact = false
-}) => {
-  if (compact) {
-    return (
-      <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 p-1 rounded-xl shadow-sm">
-        <Languages className="w-4 h-4 text-sky-400 ml-1.5 shrink-0" />
-        <div className="flex gap-1">
-          {LANGUAGES.map((lang) => {
-            const isSelected = selectedLanguage === lang.code;
-            return (
-              <button
-                key={lang.code}
-                type="button"
-                onClick={() => onLanguageChange(lang.code)}
-                aria-pressed={isSelected}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
-                  isSelected
-                    ? 'bg-sky-600 text-white shadow-md'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
-                }`}
-              >
-                {lang.nativeLabel}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
+/** Visible three-way language switch (all options shown at once — no hidden dropdown for low-literacy users). */
+export const LanguageSelector: React.FC<LanguageSelectorProps> = ({ selectedLanguage, onLanguageChange, compact = false, tone = 'dark' }) => {
+  const dark = tone === 'dark';
+  const onKey = (e: React.KeyboardEvent) => {
+    const i = ORDER.indexOf(selectedLanguage);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); onLanguageChange(ORDER[(i + 1) % ORDER.length]); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); onLanguageChange(ORDER[(i + ORDER.length - 1) % ORDER.length]); }
+  };
 
   return (
-    <div className="flex items-center gap-2 bg-slate-800/90 border border-slate-700/80 p-1.5 rounded-2xl shadow-lg">
-      <div className="hidden sm:flex items-center gap-1.5 px-2 text-slate-400 text-xs font-semibold uppercase tracking-wider">
-        <Languages className="w-4 h-4 text-sky-400" />
-        <span>भाषा</span>
-      </div>
-      <div className="grid grid-cols-3 gap-1 w-full sm:w-auto">
-        {LANGUAGES.map((lang) => {
-          const isSelected = selectedLanguage === lang.code;
-          return (
-            <button
-              key={lang.code}
-              type="button"
-              onClick={() => onLanguageChange(lang.code)}
-              aria-pressed={isSelected}
-              className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 select-none ${
-                isSelected
-                  ? 'bg-gradient-to-r from-sky-600 to-sky-500 text-white shadow-md shadow-sky-600/30 ring-2 ring-sky-400/50'
-                  : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700/50'
-              }`}
-            >
-              <span>{lang.nativeLabel}</span>
-              <span
-                className={`text-[10px] px-1 rounded uppercase font-mono ${
-                  isSelected ? 'bg-sky-700/80 text-sky-100' : 'bg-slate-700/60 text-slate-400'
-                }`}
-              >
-                {lang.badge}
-              </span>
-              {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0 ml-0.5" />}
-            </button>
-          );
-        })}
-      </div>
+    <div
+      role="radiogroup"
+      aria-label={t(selectedLanguage).language}
+      onKeyDown={onKey}
+      className={`inline-flex items-center rounded-full border p-1 ${dark ? 'border-cream/40' : 'border-ink/30'}`}
+    >
+      {ORDER.map((code) => {
+        const active = code === selectedLanguage;
+        return (
+          <button
+            key={code}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onLanguageChange(code)}
+            className={`min-h-[36px] rounded-full px-3 font-semibold transition-colors duration-200 ${compact ? 'text-xs sm:text-sm' : 'text-sm'} ${
+              active
+                ? dark ? 'bg-cream text-ink' : 'bg-ink text-cream'
+                : dark ? 'text-cream/85 hover:bg-cream/10' : 'text-ink/80 hover:bg-ink/5'
+            }`}
+          >
+            {LANGUAGE_LABELS[code].native}
+          </button>
+        );
+      })}
     </div>
   );
 };

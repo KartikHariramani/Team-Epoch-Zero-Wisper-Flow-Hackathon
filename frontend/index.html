@@ -2,20 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <!-- Zoom stays enabled: many elderly patients rely on pinch-zoom (WCAG 1.4.4). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>MediFlow Voice — Your Hospital. Your Language. Your Voice.</title>
-    <meta name="description" content="Inclusive multilingual voice-first patient queue management for hospitals." />
-    
+    <meta name="description" content="Multilingual, voice-first outpatient queue assistant: check your token, wait time and doctor status in Hindi, Marathi or English." />
+
     <!-- PWA & Mobile Meta Tags -->
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#0284c7" />
+    <meta name="theme-color" content="#1c1c1e" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="MediFlow" />
     <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
     <link rel="icon" type="image/svg+xml" href="/icons/icon-192.svg" />
+
   </head>
-  <body class="bg-slate-900 text-slate-100 antialiased min-h-screen selection:bg-sky-500 selection:text-white">
+  <body>
+    <noscript>MediFlow Voice needs JavaScript to run. Please enable it, or ask the reception desk for help.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

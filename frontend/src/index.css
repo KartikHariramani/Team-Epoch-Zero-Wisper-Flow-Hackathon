@@ -2,7 +2,51 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    @apply bg-cream font-sans text-ink antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 85% -10%, rgba(245,138,46,0.10), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(217,212,0,0.07), transparent 60%);
+    background-attachment: fixed;
+  }
+  /* Visible keyboard focus everywhere (WCAG 2.4.7) */
+  :focus-visible { outline: 3px solid #f58a2e; outline-offset: 2px; border-radius: 8px; }
+  ::selection { background: #f58a2e; color: #fff; }
+  button, a, input { -webkit-tap-highlight-color: transparent; }
+}
+
+@layer components {
+  /* Frame + notch geometry. --r is the corner radius shared by tab and fillets. */
+  .fillet { --r: 36px; width: var(--r); height: var(--r); position: absolute; pointer-events: none; }
+  .fillet-cream-l { background: radial-gradient(circle at 0 0, transparent calc(var(--r) - 0.5px), #f7f3ec var(--r)); }
+  .fillet-cream-r { background: radial-gradient(circle at 100% 0, transparent calc(var(--r) - 0.5px), #f7f3ec var(--r)); }
+  .fillet-ink-l   { background: radial-gradient(circle at 0 0, transparent calc(var(--r) - 0.5px), #1c1c1e var(--r)); }
+  .fillet-ink-r   { background: radial-gradient(circle at 100% 0, transparent calc(var(--r) - 0.5px), #1c1c1e var(--r)); }
+
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]; }
+  .btn-primary { @apply btn bg-ink text-cream hover:bg-ink-soft; }
+  .btn-accent { @apply btn bg-accent text-ink hover:bg-accent-deep hover:text-white; }
+  .btn-outline { @apply btn border border-ink/80 bg-transparent text-ink hover:bg-ink hover:text-cream; }
+  .btn-ghost { @apply btn text-ink hover:bg-ink/5; }
+  .card { @apply rounded-card border border-cream-line bg-cream-paper shadow-card; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted; }
+  .field { @apply min-h-[48px] w-full rounded-full border border-cream-line bg-white px-5 text-base text-ink placeholder:text-muted/80 focus:border-ink focus:outline-none; }
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Token slip printing: only the slip is printed, sized for 80 mm thermal or A5 paper. */
+@media print {
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .slip, .slip * { visibility: visible; }
+  .slip { position: absolute; left: 0; top: 0; width: 100%; padding: 8mm; color: #000; }
+  @page { margin: 4mm; }
 }
