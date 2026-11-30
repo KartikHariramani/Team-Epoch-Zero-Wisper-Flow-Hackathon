@@ -228,7 +228,7 @@ export class QueueService {
     const { pinHash: _ph, ...rest } = t;
     const p = db.getPatientById(t.patientId);
     const e = this.estimate(t);
-    return { ...rest, patientAge: p?.age, ...(role === 'DOCTOR' ? {} : { phoneNumber: p?.phoneNumber }), position: e.position, estimatedMinutes: e.minutes };
+    return { ...rest, ...(role === 'RECEPTION' ? { diagnosisNote: undefined } : {}), patientAge: p?.age, ...(role === 'DOCTOR' ? {} : { phoneNumber: p?.phoneNumber }), position: e.position, estimatedMinutes: e.minutes };
   }
 
   public static snapshot(role: StaffRole, doctorId?: string) {
@@ -292,17 +292,20 @@ export class QueueService {
     return t;
   }
 
-  public static completeConsultation(tokenNumber: string, doctorId: string, a: Actor): Token {
+  public static completeConsultation(tokenNumber: string, doctorId: string, a: Actor, diagnosisNote?: unknown): Token {
     const t = this.requireToken(tokenNumber);
     this.assertDoctorOwns(t, doctorId);
     if (t.status === 'COMPLETED') throw ApiError.conflict(`Token ${tokenNumber} is already completed.`, 'TOKEN_ALREADY_COMPLETED');
     if (t.status !== 'IN_CONSULTATION' && t.status !== 'CALLED') throw ApiError.conflict('Only a patient who has been called can be completed.', 'INVALID_TOKEN_STATE');
+    if (diagnosisNote !== undefined && typeof diagnosisNote !== 'string') throw ApiError.badRequest('Diagnosis note must be text.', 'INVALID_DIAGNOSIS_NOTE');
+    if (typeof diagnosisNote === 'string' && diagnosisNote.length > 1000) throw ApiError.badRequest('Diagnosis note must be 1,000 characters or less.', 'DIAGNOSIS_NOTE_TOO_LONG');
     t.startedAt = t.startedAt || t.calledAt || nowIso();
+    t.diagnosisNote = typeof diagnosisNote === 'string' ? cleanText(diagnosisNote, 1000) || undefined : undefined;
     t.status = 'COMPLETED'; t.completedAt = nowIso();
     const doc = db.getDoctorById(t.doctorId);
     if (doc && doc.currentTokenId === t.id) { doc.currentTokenId = undefined; doc.currentTokenNumber = undefined; }
     db.save();
-    this.log(a, 'CONSULTATION_COMPLETED', t);
+    this.log(a, 'CONSULTATION_COMPLETED', t, { diagnosisRecorded: Boolean(t.diagnosisNote) });
     return t;
   }
 

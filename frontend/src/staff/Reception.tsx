@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Loader2, Printer, Search, UserPlus } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, Printer, Search, UserPlus, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../services/api';
+import { announceCall } from '../services/announce';
+import { playSarvamSpeech } from '../services/sarvamSpeech';
 import { Priority, Snapshot, StaffToken, SupportedLanguage } from '../types';
 import { ConfirmDialog, StatusBadge, useToast } from '../components/ui';
 import { Field, Modal, PriorityBadge, fmtTime, waitLabel } from './common';
@@ -37,10 +39,33 @@ export const Reception: React.FC<{ snap: Snapshot | null; refresh: () => Promise
   const [prio, setPrio] = useState<{ p: Priority; reason: string }>({ p: 'PRIORITY', reason: '' });
   const [breakDoc, setBreakDoc] = useState<string | null>(null);
   const [breakReason, setBreakReason] = useState('Lunch');
+  const [voiceCallouts, setVoiceCallouts] = useState(false);
+  const seenCalls = useRef<Record<string, string> | null>(null);
 
   const depts = snap?.departments || [];
   const deptId = form.departmentId || depts[0]?.id || '';
   const deptDoctors = (snap?.doctors || []).filter((d) => d.departmentId === deptId);
+
+  useEffect(() => {
+    if (!snap) return;
+    const current: Record<string, string> = {};
+    for (const doctor of snap.doctors) {
+      const active = doctor.active;
+      const key = active?.status === 'CALLED' ? `${active.tokenNumber}#${active.callCount}` : '';
+      current[doctor.id] = key;
+      if (voiceCallouts && seenCalls.current && key && seenCalls.current[doctor.id] !== key) {
+        announceCall(active!.tokenNumber, doctor.roomLabel, active!.callCount);
+      }
+    }
+    seenCalls.current = current;
+  }, [snap, voiceCallouts]);
+
+  const toggleVoiceCallouts = () => {
+    if (voiceCallouts) { setVoiceCallouts(false); return; }
+    setVoiceCallouts(true);
+    void playSarvamSpeech('Voice announcements enabled.', 'en')
+      .catch(() => { setVoiceCallouts(false); toast.push('error', 'Voice announcements could not start. Check the speech service and try again.'); });
+  };
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     try { await fn(); if (ok) toast.push('success', ok); } catch (e) { toast.push('error', e instanceof Error ? e.message : 'Something went wrong.'); }
@@ -84,6 +109,13 @@ export const Reception: React.FC<{ snap: Snapshot | null; refresh: () => Promise
 
   return (
     <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
+      <div className="flex items-center justify-between gap-3 xl:col-span-2">
+        <p className="text-sm text-muted">Doctor callouts are announced here automatically while voice is enabled.</p>
+        <button type="button" className={voiceCallouts ? 'btn-accent' : 'btn-outline'} onClick={toggleVoiceCallouts} aria-pressed={voiceCallouts}>
+          {voiceCallouts ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          {voiceCallouts ? 'Voice callouts on' : 'Enable voice callouts'}
+        </button>
+      </div>
       <form onSubmit={submit} className="card h-fit p-5">
         <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><UserPlus className="h-5 w-5" />Register walk-in patient</h2>
         <div className="grid gap-3">

@@ -33,7 +33,7 @@ export default function Board() {
     for (const d of data.doctors) {
       const key = d.nowServing && d.nowStatus === 'CALLED' ? `${d.nowServing}#${d.callCount}` : '';
       next[d.doctorId] = key;
-      if (seen.current && key && seen.current[d.doctorId] !== key && soundRef.current) announceCall(d.nowServing!, d.roomLabel);
+      if (seen.current && key && seen.current[d.doctorId] !== key && soundRef.current) announceCall(d.nowServing!, d.roomLabel, d.callCount);
     }
     seen.current = next;
   }, [data]);

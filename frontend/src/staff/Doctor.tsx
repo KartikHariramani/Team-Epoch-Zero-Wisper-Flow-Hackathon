@@ -11,6 +11,9 @@ export const DoctorCabin: React.FC<{ snap: Snapshot | null; doctorId: string | n
   const [busy, setBusy] = useState<string | null>(null);
   const [breakOpen, setBreakOpen] = useState(false);
   const [breakReason, setBreakReason] = useState('Lunch');
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [diagnosisNote, setDiagnosisNote] = useState('');
+  const [callNextAfterComplete, setCallNextAfterComplete] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 15000); return () => window.clearInterval(id); }, []);
 
@@ -18,7 +21,8 @@ export const DoctorCabin: React.FC<{ snap: Snapshot | null; doctorId: string | n
   const mine = (snap?.tokens || []).filter((t) => t.doctorId === doctorId);
   const waiting = mine.filter((t) => t.status === 'WAITING').sort((a, b) => a.position - b.position);
   const skipped = mine.filter((t) => t.status === 'SKIPPED');
-  const done = mine.filter((t) => t.status === 'COMPLETED').length;
+  const completed = mine.filter((t) => t.status === 'COMPLETED').sort((a, b) => Date.parse(b.completedAt || '') - Date.parse(a.completedAt || ''));
+  const done = completed.length;
   const active: StaffToken | null = doc?.active || null;
 
   const act = async (key: string, fn: () => Promise<unknown>, ok?: string) => {
@@ -65,10 +69,10 @@ export const DoctorCabin: React.FC<{ snap: Snapshot | null; doctorId: string | n
                 {active.status === 'CALLED' ? <>
                   <Btn id="start" icon={<PlayCircle className="h-5 w-5" />} onClick={() => void act('start', () => api.startConsultation(active.tokenNumber))}>Start consultation</Btn>
                   <Btn id="recall" className="btn-outline" icon={<Volume2 className="h-5 w-5" />} onClick={() => void act('recall', () => api.recall(active.tokenNumber), 'Announced again')}>Announce again</Btn>
-                  <Btn id="noshow" className="btn-outline" icon={<UserX className="h-5 w-5" />} onClick={() => void act('noshow', () => api.markNoShow(active.tokenNumber), `${active.tokenNumber} marked no-show`)}>Not present</Btn>
+                  <Btn id="noshow" className="btn-outline" icon={<UserX className="h-5 w-5" />} onClick={() => void act('noshow', () => api.markNoShow(active.tokenNumber), `${active.tokenNumber} marked no-show`)}>Skip / not present</Btn>
                 </> : <>
-                  <Btn id="complete-next" icon={<CheckCircle2 className="h-5 w-5" />} onClick={() => void act('complete-next', async () => { const r = await api.completeConsultation(active.tokenNumber, true); if (r.calledToken) playChime(); }, `${active.tokenNumber} completed`)}>Complete &amp; call next</Btn>
-                  <Btn id="complete" className="btn-outline" icon={<CheckCircle2 className="h-5 w-5" />} onClick={() => void act('complete', () => api.completeConsultation(active.tokenNumber, false), `${active.tokenNumber} completed`)}>Complete only</Btn>
+                  <Btn id="complete-next" icon={<CheckCircle2 className="h-5 w-5" />} onClick={() => { setCallNextAfterComplete(true); setCompleteOpen(true); }}>Complete &amp; call next</Btn>
+                  <Btn id="complete" className="btn-outline" icon={<CheckCircle2 className="h-5 w-5" />} onClick={() => { setCallNextAfterComplete(false); setCompleteOpen(true); }}>Complete only</Btn>
                 </>}
               </div>
             </div>
@@ -80,6 +84,19 @@ export const DoctorCabin: React.FC<{ snap: Snapshot | null; doctorId: string | n
             <ul className="divide-y divide-cream-line">{skipped.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-3 py-2"><span><b>{t.tokenNumber}</b> {t.patientName}</span><button className="btn-outline min-h-[38px] px-3" onClick={() => void act(`rq${t.id}`, () => api.requeueToken(t.tokenNumber), `${t.tokenNumber} back in queue`)}>Re-queue</button></li>
             ))}</ul>
+          </div>
+        )}
+        {completed.length > 0 && (
+          <div className="card p-5">
+            <h3 className="eyebrow mb-3">Recent completed visits</h3>
+            <ul className="divide-y divide-cream-line">
+              {completed.slice(0, 8).map((t) => (
+                <li key={t.id} className="py-3">
+                  <p className="flex items-center justify-between gap-3"><b>{t.tokenNumber} · {t.patientName}</b><span className="text-xs text-muted">{t.completedAt ? fmtTime(t.completedAt) : ''}</span></p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{t.diagnosisNote || 'No diagnosis or visit note recorded.'}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </div>
@@ -101,6 +118,25 @@ export const DoctorCabin: React.FC<{ snap: Snapshot | null; doctorId: string | n
           <p className="text-sm text-muted">Patients and the lobby screen will see that you are on a short break.</p>
           <Field label="Reason"><select className="field" value={breakReason} onChange={(e) => setBreakReason(e.target.value)}>{['Lunch', 'Emergency call', 'Rounds', 'Short break'].map((r) => <option key={r}>{r}</option>)}</select></Field>
           <button className="btn-primary">Go on break</button>
+        </form>
+      </Modal>
+      <Modal open={completeOpen} onClose={() => setCompleteOpen(false)} title={`Complete ${active?.tokenNumber || 'consultation'}`}>
+        <form className="grid gap-3" onSubmit={(e) => {
+          e.preventDefault();
+          if (!active) return;
+          const tokenNumber = active.tokenNumber;
+          setCompleteOpen(false);
+          const note = diagnosisNote.trim();
+          setDiagnosisNote('');
+          void act('complete', async () => {
+            const r = await api.completeConsultation(tokenNumber, callNextAfterComplete, undefined, note);
+            if (r.calledToken) playChime();
+          }, `${tokenNumber} completed`);
+        }}>
+          <Field label="Diagnosis / visit note" hint="Optional. Visible to the doctor and administrator, not reception or the public board.">
+            <textarea className="field min-h-28 resize-y" maxLength={1000} value={diagnosisNote} onChange={(e) => setDiagnosisNote(e.target.value)} />
+          </Field>
+          <button className="btn-primary"><CheckCircle2 className="h-4 w-4" />{callNextAfterComplete ? 'Save and call next' : 'Save and complete'}</button>
         </form>
       </Modal>
     </div>

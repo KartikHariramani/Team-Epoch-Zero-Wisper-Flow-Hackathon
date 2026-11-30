@@ -84,7 +84,7 @@ staffRouter.post('/doctor/start', requireStaff('DOCTOR', 'ADMIN'), wrap((req, re
 }));
 staffRouter.post('/doctor/complete', requireStaff('DOCTOR', 'ADMIN'), wrap((req, res) => {
   const docId = clinicalDoctorId(req);
-  const t = QueueService.completeConsultation(needToken(req), docId, actorOf(req));
+  const t = QueueService.completeConsultation(needToken(req), docId, actorOf(req), req.body?.diagnosisNote);
   let next = null;
   if (req.body?.callNext) {
     const r = QueueService.callNext(docId, actorOf(req)); // same doctor, fresh queue state

@@ -68,6 +68,7 @@ export interface Token {
   callCount: number;
   startedAt?: string;
   completedAt?: string;
+  diagnosisNote?: string;
   cancelledAt?: string;
   skippedAt?: string;
   cancelReason?: string;

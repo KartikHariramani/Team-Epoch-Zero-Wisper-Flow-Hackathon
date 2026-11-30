@@ -42,7 +42,7 @@ export interface Staff { id: string; username: string; displayName: string; role
 export interface StaffToken {
   id: string; tokenNumber: string; patientName: string; patientAge?: number; phoneNumber?: string; language: SupportedLanguage;
   departmentId: string; departmentName: string; doctorId: string; doctorName: string; status: TokenStatus; priority: Priority; priorityReason?: string;
-  source: string; registeredAt: string; queuedAt: string; calledAt?: string; startedAt?: string; completedAt?: string; callCount: number;
+  source: string; registeredAt: string; queuedAt: string; calledAt?: string; startedAt?: string; completedAt?: string; diagnosisNote?: string; callCount: number;
   position: number; estimatedMinutes: number; registeredBy?: string;
 }
 export interface StaffDoctor {

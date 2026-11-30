@@ -98,8 +98,8 @@ export const api = {
   /* ───── doctor cabin ───── */
   callNext: (doctorId?: string) => post<{ calledToken: StaffToken | null; remainingWaiting: number }>('/staff/doctor/call-next', { doctorId }),
   startConsultation: (tokenNumber: string, doctorId?: string) => post<{ token: StaffToken }>('/staff/doctor/start', { tokenNumber, doctorId }),
-  completeConsultation: (tokenNumber: string, callNext = false, doctorId?: string) =>
-    post<{ token: StaffToken; calledToken: StaffToken | null }>('/staff/doctor/complete', { tokenNumber, callNext, doctorId }),
+  completeConsultation: (tokenNumber: string, callNext = false, doctorId?: string, diagnosisNote?: string) =>
+    post<{ token: StaffToken; calledToken: StaffToken | null }>('/staff/doctor/complete', { tokenNumber, callNext, doctorId, diagnosisNote }),
   markNoShow: (tokenNumber: string, doctorId?: string) => post<{ token: StaffToken }>('/staff/doctor/no-show', { tokenNumber, doctorId }),
   recall: (tokenNumber: string, doctorId?: string) => post<{ token: StaffToken }>('/staff/doctor/recall', { tokenNumber, doctorId }),
 
