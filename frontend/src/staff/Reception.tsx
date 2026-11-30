@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Printer, Search, UserPlus, Volume2, VolumeX } from 'lucide-react';
+import { BellRing, CheckCircle2, Loader2, PlayCircle, Printer, Search, UserPlus, UserX, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../services/api';
 import { announceCall } from '../services/announce';
 import { playSarvamSpeech } from '../services/sarvamSpeech';
+import { playChime } from '../services/chime';
 import { Priority, Snapshot, StaffToken, SupportedLanguage } from '../types';
 import { ConfirmDialog, StatusBadge, useToast } from '../components/ui';
 import { Field, Modal, PriorityBadge, fmtTime, waitLabel } from './common';
@@ -40,6 +41,9 @@ export const Reception: React.FC<{ snap: Snapshot | null; refresh: () => Promise
   const [breakDoc, setBreakDoc] = useState<string | null>(null);
   const [breakReason, setBreakReason] = useState('Lunch');
   const [voiceCallouts, setVoiceCallouts] = useState(false);
+  const [completeToken, setCompleteToken] = useState<StaffToken | null>(null);
+  const [diagnosisNote, setDiagnosisNote] = useState('');
+  const [callNextAfterComplete, setCallNextAfterComplete] = useState(false);
   const seenCalls = useRef<Record<string, string> | null>(null);
 
   const depts = snap?.departments || [];
@@ -110,7 +114,7 @@ export const Reception: React.FC<{ snap: Snapshot | null; refresh: () => Promise
   return (
     <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
       <div className="flex items-center justify-between gap-3 xl:col-span-2">
-        <p className="text-sm text-muted">Doctor callouts are announced here automatically while voice is enabled.</p>
+        <p className="text-sm text-muted">Register patients and run every doctor queue from this desk.</p>
         <button type="button" className={voiceCallouts ? 'btn-accent' : 'btn-outline'} onClick={toggleVoiceCallouts} aria-pressed={voiceCallouts}>
           {voiceCallouts ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           {voiceCallouts ? 'Voice callouts on' : 'Enable voice callouts'}
@@ -120,11 +124,14 @@ export const Reception: React.FC<{ snap: Snapshot | null; refresh: () => Promise
         <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><UserPlus className="h-5 w-5" />Register walk-in patient</h2>
         <div className="grid gap-3">
           <Field label="Patient name"><input className="field" required minLength={2} maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus /></Field>
+          <details className="rounded-xl border border-cream-line px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold">Optional details</summary>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Age"><input className="field" type="number" min={0} max={120} value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} /></Field>
             <Field label="Patient speaks"><select className="field" value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value as SupportedLanguage })}><option value="hi">हिन्दी</option><option value="mr">मराठी</option><option value="en">English</option></select></Field>
           </div>
           <Field label="Mobile (optional)" hint="Used only for call alerts if SMS is enabled."><input className="field" type="tel" inputMode="tel" maxLength={16} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+          </details>
           <Field label="Department"><select className="field" value={deptId} onChange={(e) => setForm({ ...form, departmentId: e.target.value, doctorId: '' })}>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
           <Field label="Doctor"><select className="field" value={form.doctorId} onChange={(e) => setForm({ ...form, doctorId: e.target.value })}>
             <option value="">Auto — shortest queue</option>
@@ -154,6 +161,30 @@ export const Reception: React.FC<{ snap: Snapshot | null; refresh: () => Promise
               <p className="text-sm">{d.waitingCount} waiting · avg {d.avgMinutes} min</p>
             </div>
           ))}
+        </div>
+
+        <div className="card p-4 sm:p-5">
+          <h3 className="mb-4 text-lg font-bold">Queue actions</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(snap?.doctors || []).map((d) => (
+              <section key={`actions-${d.id}`} className="rounded-2xl border border-cream-line p-4">
+                <p className="font-bold">{d.name} · {d.roomLabel}</p>
+                <p className="text-sm text-muted">{d.active ? `${d.active.tokenNumber} · ${d.active.status === 'CALLED' ? 'called' : 'in consultation'}` : `${d.waitingCount} waiting`}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {!d.active && <button type="button" className="btn-primary min-h-[40px] px-3" disabled={!d.waitingCount || !d.isAvailable} onClick={() => void run(async () => { const r = await api.callNext(d.id); if (r.calledToken) playChime(); }, `Called next for ${d.name}`)}><BellRing className="h-4 w-4" />Call next</button>}
+                  {d.active?.status === 'CALLED' && <>
+                    <button type="button" className="btn-primary min-h-[40px] px-3" onClick={() => void run(() => api.startConsultation(d.active!.tokenNumber, d.id), `${d.active!.tokenNumber} started`)}><PlayCircle className="h-4 w-4" />Start</button>
+                    <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => void run(() => api.recall(d.active!.tokenNumber, d.id), `${d.active!.tokenNumber} announced again`)}><Volume2 className="h-4 w-4" />Recall</button>
+                    <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => void run(() => api.markNoShow(d.active!.tokenNumber, d.id), `${d.active!.tokenNumber} skipped`)}><UserX className="h-4 w-4" />Skip</button>
+                  </>}
+                  {d.active?.status === 'IN_CONSULTATION' && <>
+                    <button type="button" className="btn-primary min-h-[40px] px-3" onClick={() => { setCompleteToken(d.active); setCallNextAfterComplete(false); }}><CheckCircle2 className="h-4 w-4" />Complete</button>
+                    <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => { setCompleteToken(d.active); setCallNextAfterComplete(true); }}><BellRing className="h-4 w-4" />Complete &amp; call next</button>
+                  </>}
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
 
         <div className="card p-4 sm:p-5">
@@ -213,6 +244,25 @@ export const Reception: React.FC<{ snap: Snapshot | null; refresh: () => Promise
           <Field label="Priority"><select className="field" value={prio.p} onChange={(e) => setPrio({ ...prio, p: e.target.value as Priority })}><option value="NORMAL">Normal</option><option value="PRIORITY">Priority</option><option value="EMERGENCY">Emergency</option></select></Field>
           {prio.p !== 'NORMAL' && <Field label="Reason"><input className="field" required minLength={3} maxLength={120} value={prio.reason} onChange={(e) => setPrio({ ...prio, reason: e.target.value })} /></Field>}
           <button className="btn-primary">Save</button>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(completeToken)} onClose={() => setCompleteToken(null)} title={`Complete ${completeToken?.tokenNumber || 'visit'}`}>
+        <form className="grid gap-3" onSubmit={(e) => {
+          e.preventDefault();
+          const token = completeToken;
+          if (!token) return;
+          const note = diagnosisNote.trim();
+          setCompleteToken(null); setDiagnosisNote('');
+          void run(async () => {
+            const r = await api.completeConsultation(token.tokenNumber, callNextAfterComplete, token.doctorId, note);
+            if (r.calledToken) playChime();
+          }, `${token.tokenNumber} completed`);
+        }}>
+          <Field label="Diagnosis / visit note" hint="Optional. Saved with the visit; shown to doctor and administrator.">
+            <textarea className="field min-h-28 resize-y" maxLength={1000} value={diagnosisNote} onChange={(e) => setDiagnosisNote(e.target.value)} />
+          </Field>
+          <button className="btn-primary"><CheckCircle2 className="h-4 w-4" />{callNextAfterComplete ? 'Save and call next' : 'Save and complete'}</button>
         </form>
       </Modal>
 

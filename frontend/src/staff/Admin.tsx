@@ -43,10 +43,9 @@ export const AdminPanel: React.FC<{ snap: Snapshot | null; refresh: () => Promis
         <div className="card p-5">
           <div className="mb-5 rounded-2xl border border-ink/10 bg-cream-paper p-4">
             <h3 className="font-bold">Start calling patients</h3>
-            <p className="mt-1 text-sm text-muted">Calling is done from a Doctor sign-in. First add a doctor profile, then create a Doctor staff account linked to it. Sign in at the staff screen with that account to call, recall, skip, and complete visits.</p>
+            <p className="mt-1 text-sm text-muted">Add each doctor profile once. Reception and Admin accounts can then register patients, call the queue, and complete visits from the Reception desk.</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => setSub('doctors')}>1. Add doctor profile</button>
-              <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => setSub('staff')}>2. Create Doctor sign-in</button>
+              <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => setSub('doctors')}>Add doctor profile</button>
             </div>
           </div>
           <div className="mb-4 flex flex-wrap items-end gap-3">

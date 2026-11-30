@@ -11,19 +11,19 @@ const wrap = (fn: (req: AuthedRequest, res: Response) => unknown) => (req: Authe
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 
-/** Doctors act only on their own queue; admins must name the doctor. Receptionists cannot run clinical actions. */
+/** Doctors act only on their own queue; reception and admins must explicitly select a doctor. */
 function clinicalDoctorId(req: AuthedRequest): string {
   const s = req.staff!;
   if (s.role === 'DOCTOR') {
     if (!s.doctorId) throw ApiError.forbidden('This doctor account is not linked to a doctor profile.', 'DOCTOR_NOT_LINKED');
     return s.doctorId;
   }
-  if (s.role === 'ADMIN') {
+  if (s.role === 'ADMIN' || s.role === 'RECEPTION') {
     const id = str(req.body?.doctorId);
     if (!id) throw ApiError.badRequest('doctorId is required.', 'MISSING_DOCTOR');
     return id;
   }
-  throw ApiError.forbidden('Only doctors can run consultation actions.');
+  throw ApiError.forbidden('A doctor must be selected to run queue actions.');
 }
 const needToken = (req: AuthedRequest) => {
   const tn = str(req.body?.tokenNumber);
@@ -74,15 +74,15 @@ staffRouter.post('/tokens/requeue', requireStaff('RECEPTION', 'ADMIN', 'DOCTOR')
 }));
 
 /* ───────── doctor cabin ───────── */
-staffRouter.post('/doctor/call-next', requireStaff('DOCTOR', 'ADMIN'), wrap((req, res) => {
+staffRouter.post('/doctor/call-next', requireStaff('DOCTOR', 'RECEPTION', 'ADMIN'), wrap((req, res) => {
   const r = QueueService.callNext(clinicalDoctorId(req), actorOf(req));
   res.json({ success: true, calledToken: r.calledToken && QueueService.staffToken(r.calledToken, req.staff!.role), remainingWaiting: r.remainingWaiting });
 }));
-staffRouter.post('/doctor/start', requireStaff('DOCTOR', 'ADMIN'), wrap((req, res) => {
+staffRouter.post('/doctor/start', requireStaff('DOCTOR', 'RECEPTION', 'ADMIN'), wrap((req, res) => {
   const t = QueueService.startConsultation(needToken(req), clinicalDoctorId(req), actorOf(req));
   res.json({ success: true, token: QueueService.staffToken(t, req.staff!.role) });
 }));
-staffRouter.post('/doctor/complete', requireStaff('DOCTOR', 'ADMIN'), wrap((req, res) => {
+staffRouter.post('/doctor/complete', requireStaff('DOCTOR', 'RECEPTION', 'ADMIN'), wrap((req, res) => {
   const docId = clinicalDoctorId(req);
   const t = QueueService.completeConsultation(needToken(req), docId, actorOf(req), req.body?.diagnosisNote);
   let next = null;
@@ -92,11 +92,11 @@ staffRouter.post('/doctor/complete', requireStaff('DOCTOR', 'ADMIN'), wrap((req,
   }
   res.json({ success: true, token: QueueService.staffToken(t, req.staff!.role), calledToken: next });
 }));
-staffRouter.post('/doctor/no-show', requireStaff('DOCTOR', 'ADMIN'), wrap((req, res) => {
+staffRouter.post('/doctor/no-show', requireStaff('DOCTOR', 'RECEPTION', 'ADMIN'), wrap((req, res) => {
   const t = QueueService.markNoShow(needToken(req), clinicalDoctorId(req), actorOf(req));
   res.json({ success: true, token: QueueService.staffToken(t, req.staff!.role) });
 }));
-staffRouter.post('/doctor/recall', requireStaff('DOCTOR', 'ADMIN'), wrap((req, res) => {
+staffRouter.post('/doctor/recall', requireStaff('DOCTOR', 'RECEPTION', 'ADMIN'), wrap((req, res) => {
   const t = QueueService.recallCalled(needToken(req), clinicalDoctorId(req), actorOf(req));
   res.json({ success: true, token: QueueService.staffToken(t, req.staff!.role) });
 }));

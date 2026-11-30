@@ -59,7 +59,7 @@ function Inner() {
 
         <main className="rounded-panel bg-cream p-4 sm:p-8">
           {offline && <p role="alert" className="mb-4 flex items-center gap-2 rounded-2xl bg-status-crimson px-4 py-3 text-sm font-semibold text-white"><WifiOff className="h-4 w-4" />Connection lost — retrying. Do not rely on this screen until it reconnects.</p>}
-          {staff?.role === 'RECEPTION' && <p className="mb-4 rounded-2xl border border-ink/10 bg-white px-4 py-3 text-sm"><b>To call a patient:</b> sign in here with the Doctor staff account linked to their doctor profile. An administrator can create that account under Admin → Staff accounts.</p>}
+          {staff?.role === 'RECEPTION' && <p className="mb-4 rounded-2xl border border-ink/10 bg-white px-4 py-3 text-sm">This desk handles registration, priority, calling, skipping, and completing patients. Choose a doctor on the queue card to run that queue.</p>}
           {checking ? <p className="py-10 text-center text-muted">Checking session…</p>
             : !staff ? <LoginForm hospitalName={snap?.hospitalName} onSignedIn={setStaff} />
             : staff.mustChangePassword ? <ChangePassword forced onDone={setStaff} />
