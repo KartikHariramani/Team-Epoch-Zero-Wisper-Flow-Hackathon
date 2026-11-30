@@ -41,6 +41,14 @@ export const AdminPanel: React.FC<{ snap: Snapshot | null; refresh: () => Promis
 
       {sub === 'report' && (
         <div className="card p-5">
+          <div className="mb-5 rounded-2xl border border-ink/10 bg-cream-paper p-4">
+            <h3 className="font-bold">Start calling patients</h3>
+            <p className="mt-1 text-sm text-muted">Calling is done from a Doctor sign-in. First add a doctor profile, then create a Doctor staff account linked to it. Sign in at the staff screen with that account to call, recall, skip, and complete visits.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => setSub('doctors')}>1. Add doctor profile</button>
+              <button type="button" className="btn-outline min-h-[40px] px-3" onClick={() => setSub('staff')}>2. Create Doctor sign-in</button>
+            </div>
+          </div>
           <div className="mb-4 flex flex-wrap items-end gap-3">
             <Field label="Date"><input type="date" className="field" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></Field>
             <button className="btn-outline" onClick={() => void api.downloadReportCsv(date).catch((e) => toast.push('error', e.message))}><Download className="h-4 w-4" />Download CSV</button>
