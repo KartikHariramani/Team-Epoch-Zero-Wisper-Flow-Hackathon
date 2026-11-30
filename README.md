@@ -105,7 +105,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    Client["Client Browser / Mobile PWA (Port 5000)"]
+    Client["Client Browser / Mobile PWA (Port 3000)"]
     WebSpeech["Web Speech API (STT & TTS)"]
     Express["Express Server (Node.js + TypeScript)"]
     NLP["Modular NLP Engine (Normalizer + Intent Parser)"]
@@ -134,26 +134,19 @@ flowchart TB
 ## 11. Project Structure
 ```text
 Team-Epoch-Zero-Wisper-Flow-Hackathon/
-├── .gitignore                  # Git exclusions
-├── .env.example                # Documented configuration defaults
-├── PLAN.md                     # Comprehensive 39-section technical execution plan
-├── README.md                   # Project documentation
-├── backend/                    # Express + local JSON-file backend
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── src/
-│       ├── server.ts           # Express application entrypoint
-│       ├── database/           # Persistent queue and staff data
-│       ├── routes/             # REST endpoints (voice, queue, doctor)
-│       └── services/           # Business logic (NLP, Queue, WaitTime)
-└── frontend/                   # React + Vite frontend
-    ├── package.json
-    ├── vite.config.ts
-    ├── tailwind.config.js
-    └── src/
-        ├── App.tsx             # Main layout and tab switcher
-        ├── components/         # Voice Orb, Token Cards, Dashboards
-        └── services/           # Frontend API client
+├── .env.example                # Safe configuration defaults
+├── README.md                   # Setup and project overview
+├── backend/
+│   ├── src/                    # Express API, routes, security and services
+│   ├── test/                   # Integration and NLP checks
+│   ├── scripts/                # Operational scripts
+│   └── package.json
+├── docs/                       # Architecture and production guidance
+└── frontend/
+    ├── public/                 # PWA manifest, service worker and icons
+    ├── src/                    # React application, components and services
+    ├── test/                   # Frontend build and policy checks
+    └── package.json
 ```
 
 ---
@@ -209,16 +202,14 @@ See [`.env.example`](.env.example) for the available settings. The backend loads
 | `GET` | `/api/health` | Health check & system diagnostics |
 | `POST` | `/api/voice/interact` | Send spoken transcript & receive parsed intent and reply |
 | `POST` | `/api/queue/register` | Register new patient & get token |
-| `GET` | `/api/queue/status/:token` | Get position, wait-time, and doctor status |
-| `GET` | `/api/queue/list` | List all active and called tokens |
-| `POST` | `/api/doctor/call-next` | Advance queue and call next patient |
-| `POST` | `/api/doctor/complete` | Complete active consultation |
-| `POST` | `/api/doctor/toggle-availability` | Toggle doctor on-duty status |
+| `GET` | `/api/public/board` | Lobby display data with token numbers only |
+| `GET` | `/api/queue/status/:token` | Check position and wait-time with token credentials |
+| `/api/staff/*` | Staff-only queue and consultation actions |
 
 ---
 
 ## 16. Demo Instructions
-1. Open `http://localhost:5000` in Google Chrome or Microsoft Edge (recommended for Web Speech API).
+1. Open the Vite URL, usually `http://localhost:3000`, in Google Chrome or Microsoft Edge (recommended for Web Speech API).
 2. Choose **Hindi** (`हिन्दी`).
 3. Click the large Microphone button and say:  
    *"Mujhe doctor se milna hai"*  
