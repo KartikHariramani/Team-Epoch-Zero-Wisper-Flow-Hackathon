@@ -1,6 +1,21 @@
 import path from 'path';
 import { readFileSync } from 'fs';
 
+function loadLocalEnv(): void {
+  try {
+    const envFile = readFileSync(path.resolve(__dirname, '../../.env'), 'utf8').replace(/^\uFEFF/, '');
+    for (const line of envFile.split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*(?:#.*)?$/);
+      if (!match || process.env[match[1]] !== undefined) continue;
+      process.env[match[1]] = match[2].replace(/^(["'])(.*)\1$/, '$2').trim();
+    }
+  } catch {
+    // A local .env file is optional; process environment values take precedence.
+  }
+}
+
+loadLocalEnv();
+
 const bool = (v: string | undefined, d: boolean) => (v === undefined ? d : /^(1|true|yes|on)$/i.test(v));
 const int = (v: string | undefined, d: number) => {
   const n = parseInt(v ?? '', 10);

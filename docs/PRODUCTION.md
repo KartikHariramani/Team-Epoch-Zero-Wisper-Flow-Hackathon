@@ -23,18 +23,13 @@ This is the operating guide. The product is a **queue system**: it never stores 
 
 ## 3. Going live checklist
 
-1. `cp .env.example .env` and set `HOSPITAL_NAME`, `HOSPITAL_TZ`, `SESSION_SECRET` (`openssl rand -hex 32`), `TRUST_PROXY=true`. Leave `SEED_DEMO=false`.
-2. `docker compose up -d --build`. Read the **one-time admin password** from `docker compose logs mediflow | grep -A3 FIRST-RUN` (or set `ADMIN_PASSWORD`).
-3. **Put HTTPS in front.** Browsers only allow the microphone and installing the app over HTTPS (or localhost). Example Caddyfile:
-   ```
-   queue.yourhospital.in {
-     reverse_proxy mediflow:5000
-   }
-   ```
+1. Copy `.env.example` to `.env` and set `HOSPITAL_NAME`, `HOSPITAL_TZ`, `SESSION_SECRET`, and `TRUST_PROXY=true`. Leave `SEED_DEMO=false`.
+2. Install dependencies with `npm install` in `backend` and `frontend`, then run `npm run build` in each. Start the backend with `npm start` from `backend` and serve `frontend/dist` over HTTPS with your web server, proxying `/api` to port 5000. The first-run admin password is printed in the backend terminal. Stop the backend and run `npm run admin:reset -- admin` from `backend` to reset an existing account.
+3. **Put HTTPS in front.** Browsers only allow the microphone and installing the app over HTTPS (or localhost). Configure your web server to serve the built frontend and forward `/api/*` to the Node backend.
 4. Sign in as admin → change the password → *Departments* → *Doctors* → *Staff accounts* (give each doctor and receptionist their own login; temporary passwords are shown once and must be changed at first sign-in).
 5. Open `/#/display` on the lobby TV (kiosk-mode browser) and press **Enable sound**.
 6. Print a poster with the QR code of `https://queue.yourhospital.in/` for patients.
-7. Back up the `mediflow_data` volume (it contains `mediflow.json`, `audit.log`, `archive/`, `backups/`). The server also keeps hourly snapshots in `backups/` for `BACKUP_KEEP_DAYS`.
+7. Back up `backend/data/` (it contains the queue database, audit log, archives, and backups). The server also keeps hourly snapshots for `BACKUP_KEEP_DAYS`.
 
 ## 4. Privacy & security model (what is and is not protected)
 
@@ -43,7 +38,7 @@ This is the operating guide. The product is a **queue system**: it never stores 
 * Staff sign in with scrypt-hashed passwords, 12 h sessions, 15-minute inactivity logout in the browser, lockout after 5 failed sign-ins, immediate revocation on password change/deactivation. Roles are enforced on the **server**; a doctor cannot touch another doctor's patients.
 * Every staff action (sign-in, registration, call, priority change, cancel, transfer, PIN reissue, admin changes) is appended to `audit.log`.
 * **Data minimisation:** at midnight all patient names/phones are deleted; only an anonymous record (token, times, doctor, status) is archived for reports. Reports never contain names.
-* Not provided (decide with your IT/compliance team): TLS termination (use the proxy above), disk encryption of the data volume, SMS provider contract, data-protection notices/consent text, multi-server deployment (single process + file database: fine for one hospital OPD, not for horizontal scaling).
+* Not provided (decide with your IT/compliance team): TLS termination (use the proxy above), disk encryption of the data directory, SMS provider contract, data-protection notices/consent text, multi-server deployment (single process + file database: fine for one hospital OPD, not for horizontal scaling).
 * **Voice recognition caveat:** the browser's built-in speech recognition (Chrome/Edge) typically sends audio to the browser vendor's cloud service. Patients are never forced to use it — every voice feature has a tap/typing alternative — but mention this in your privacy notice, or disable the mic if your policy forbids it.
 
 ## 5. SMS / WhatsApp alerts (optional)

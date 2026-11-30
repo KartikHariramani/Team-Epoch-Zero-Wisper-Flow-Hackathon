@@ -3,7 +3,7 @@
 ## 1. Executive Summary & Core Principle
 MediFlow Voice is a multilingual, voice-first patient queue management prototype designed for hospital environments. It eliminates textual and digital literacy barriers for patients—particularly elderly citizens and regional language speakers—allowing them to speak naturally (in Hindi, Marathi, or English) to register, check token status, inquire about wait times, and receive audible queue updates.
 
-The core engineering constraint is: **100% self-contained, zero required external API keys, runnable out-of-the-box via Docker Compose and local Node/Vite runtimes, backed by persistent SQLite.**
+The core engineering constraint is: **simple local setup with Node/Vite, no required external services, and queue data stored in a persistent local JSON file.**
 
 ---
 
@@ -16,9 +16,9 @@ The core engineering constraint is: **100% self-contained, zero required externa
 | **Speech-to-Text (STT)** | **Web Speech API (`webkitSpeechRecognition`)** with fallback | Native browser speech recognition requires zero API keys, operates with zero latency, and provides direct support for `hi-IN`, `mr-IN`, and `en-IN`. An in-app textual query fallback ensures accessibility when mic permissions are denied or unsupported. |
 | **NLP & Intent Detection** | **Modular Rule & Pattern-Based Intent Classifier (`IntentParser`)** | High accuracy across phonetic transcripts, code-mixed Roman Hindi ("Mera number kab aayega"), Devanagari Hindi ("मेरा नंबर कब आएगा"), Marathi ("माझा नंबर कधी येईल"), and English. Deterministic, testable, requires zero external tokens or latency, and has plug-and-play architecture for LLM integration later. |
 | **Text-to-Speech (TTS)** | **Browser SpeechSynthesis API (`speechSynthesis`)** with fallback | Native speech synthesis with voice selection (`hi-IN`, `mr-IN`, `en-US`/`en-IN`), dynamic pitch/rate controls, and visual read-along caption banners for noisy environments or muted audio. |
-| **Backend Runtime** | **Node.js (LTS) + Express + TypeScript** | Unified language (TS across stack), fast non-blocking I/O, lean footprint, runs reliably in Linux containers. |
-| **Database** | **SQLite3 (via `better-sqlite3` or `sqlite3`)** | Serverless, file-based relational database. Zero external database daemon needed. Guaranteed to mount via Docker volume for persistence across restarts without setup. |
-| **Containerization** | **Multi-stage Dockerfile + Docker Compose** | Multi-stage build producing an optimized production container serving both API and static frontend or running frontend/backend concurrently on unified port `5000` (reverse-proxied or single-port Express server). |
+| **Backend Runtime** | **Node.js (LTS) + Express + TypeScript** | Unified language (TS across stack), fast non-blocking I/O, and a lean local runtime. |
+| **Database** | **Local JSON file** | Persistent queue and staff data without a separate database service. |
+| **Runtime** | **Node.js + npm** | Backend and frontend run directly with Node.js; no container runtime or database server is required. Queue data is stored in a local JSON file. |
 
 ---
 
@@ -50,7 +50,7 @@ flowchart TB
         end
 
         subgraph DataAccess ["Database Layer"]
-            DB[(SQLite Database<br/>mediflow.db)]
+            DB[(Local JSON data file)]
         end
     end
 
@@ -79,7 +79,7 @@ sequenceDiagram
     participant API as Backend (/api/voice/interact)
     participant NLP as Modular NLP Engine
     participant Queue as Queue Engine
-    participant DB as SQLite DB
+    participant DB as Local JSON file
 
     Patient->>Browser: Taps Mic & Speaks ("Mujhe doctor se milna hai")
     Browser->>Browser: Captures audio, streams transcript (text + lang)
