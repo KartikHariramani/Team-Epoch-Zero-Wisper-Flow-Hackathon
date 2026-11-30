@@ -20,9 +20,22 @@ if (config.trustProxy) app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
 app.use(securityHeaders);
-if (config.allowedOrigins.length) {
-  app.use('/api', cors({ origin: config.allowedOrigins, credentials: false, allowedHeaders: ['Content-Type', 'Authorization', 'X-Token-Number', 'X-Token-Pin'] }));
-}
+
+// CORS configuration supporting local dev, custom origins, and Vercel production frontend
+const allowedOrigins = config.allowedOrigins;
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (!allowedOrigins.length || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin ${origin} not allowed by CORS`));
+  },
+  credentials: false,
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Token-Number', 'X-Token-Pin', 'Cache-Control'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
+}));
+
 app.use(express.json({ limit: '32kb' }));
 app.use((_req, _res, next) => { db.rolloverIfNeeded(); next(); }); // cheap date compare; archives yesterday on first request of a new day
 
@@ -35,10 +48,17 @@ app.use(express.static(publicDir, {
   }
 }));
 
-// Liveness/readiness for monitoring and reverse proxies. No patient data.
-app.get('/api/health', (_req: Request, res: Response) => {
-  res.json({ status: 'healthy', product: 'MediFlow Voice', time: new Date().toISOString(), uptimeSec: Math.round(process.uptime()) });
-});
+// Liveness/readiness for monitoring and reverse proxies (both /health and /api/health supported). No patient data.
+const handleHealth = (_req: Request, res: Response) => {
+  res.json({
+    status: 'healthy',
+    product: 'MediFlow Voice',
+    time: new Date().toISOString(),
+    uptimeSec: Math.round(process.uptime())
+  });
+};
+app.get('/health', handleHealth);
+app.get('/api/health', handleHealth);
 
 app.use('/api/public', publicRouter);
 app.use('/api/queue', queueRouter);
@@ -58,10 +78,10 @@ app.get('*', (_req: Request, res: Response) => {
   });
 });
 
-export function start(port = config.port) {
+export function start(port = config.port, host?: string) {
   db.rolloverIfNeeded();
   ReminderService.start();
-  const server = app.listen(port, () => {
+  const onListen = () => {
     logger.info('MediFlow Voice started', { port, env: config.nodeEnv, registrationMode: config.registrationMode, tz: config.timeZone });
     if (db.bootstrapNotice) {
       const n = db.bootstrapNotice;
@@ -74,8 +94,17 @@ export function start(port = config.port) {
     }
     if (config.isProd && !config.sessionSecret) logger.warn('SESSION_SECRET is not set; using a generated secret stored in the database file. Set it explicitly for multi-instance deployments.');
     if (config.isProd && config.allowedOrigins.length === 0 && !config.trustProxy) logger.warn('Running without TRUST_PROXY: behind a reverse proxy every client will share one rate-limit bucket. Set TRUST_PROXY=true.');
-  });
-  const stop = (sig: string) => { logger.info(`${sig} received, flushing database`); ReminderService.stop(); db.flushSync(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
+  };
+
+  const bindHost = host !== undefined ? host : (port === 0 ? undefined : (process.env.HOST || '0.0.0.0'));
+  const server = bindHost ? app.listen(port, bindHost, onListen) : app.listen(port, onListen);
+  const stop = (sig: string) => {
+    logger.info(`${sig} received, flushing database`);
+    ReminderService.stop();
+    db.flushSync();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
   process.on('SIGTERM', () => stop('SIGTERM'));
   process.on('SIGINT', () => stop('SIGINT'));
   return server;

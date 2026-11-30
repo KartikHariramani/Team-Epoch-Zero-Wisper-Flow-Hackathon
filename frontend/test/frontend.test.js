@@ -3,7 +3,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const run = (c) => execSync(c, { stdio: 'inherit', cwd: __dirname });
 run('npx tsc --noEmit'); run('npx vite build');
 const dist = path.join(__dirname, 'dist'); const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
