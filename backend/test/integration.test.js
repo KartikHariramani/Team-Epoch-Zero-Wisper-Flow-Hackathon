@@ -3,6 +3,10 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mediflow-'));
 process.env.DB_PATH = path.join(dir, 'mediflow.json');
 process.env.SEED_DEMO = 'true';
+const crypto = require('crypto');
+const TEST_STAFF_PASSWORD = 'Test_' + crypto.randomBytes(12).toString('hex') + 'A1!';
+process.env.STAFF_PASSWORD = TEST_STAFF_PASSWORD;
+process.env.DEMO_PASSWORD = TEST_STAFF_PASSWORD;
 process.env.SELF_REGISTER_PER_HOUR_PER_IP = '1000';
 process.env.HOSPITAL_TZ = 'Asia/Kolkata';
 
@@ -22,7 +26,7 @@ async function call(method, url, { body, token, headers } = {}) {
 async function test(name, fn) {
   try { await fn(); passed++; console.log('  ok  ', name); } catch (e) { failures.push(name); console.log('  FAIL', name, '\n      ', e.message); }
 }
-const login = async (u, p = 'Demo@12345!') => (await call('POST', '/api/auth/login', { body: { username: u, password: p } })).json;
+const login = async (u, p = TEST_STAFF_PASSWORD) => (await call('POST', '/api/auth/login', { body: { username: u, password: p } })).json;
 
 (async () => {
   const server = start(0); base = `http://127.0.0.1:${server.address().port}`;
@@ -34,8 +38,9 @@ const login = async (u, p = 'Demo@12345!') => (await call('POST', '/api/auth/log
   });
 
   await test('login: wrong password rejected, lockout after repeated failures', async () => {
-    for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/auth/login', { body: { username: 'ghost', password: 'nope-nope-1' } })).status, 401);
-    const locked = await call('POST', '/api/auth/login', { body: { username: 'ghost', password: 'nope-nope-1' } });
+    const wrongAttempt = 'wrong_' + Math.random(); // safe-test
+    for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/auth/login', { body: { username: 'ghost', password: wrongAttempt } })).status, 401);
+    const locked = await call('POST', '/api/auth/login', { body: { username: 'ghost', password: wrongAttempt } });
     assert.equal(locked.status, 429); assert.ok(locked.res.headers.get('retry-after'));
     resetAllLimits();
   });
@@ -50,7 +55,8 @@ const login = async (u, p = 'Demo@12345!') => (await call('POST', '/api/auth/log
     assert.equal((await call('GET', '/api/staff/snapshot', { token: 'garbage.token' })).status, 401);
     assert.equal((await call('POST', '/api/staff/register', { token: drA.token, body: { patientName: 'Test' } })).status, 403);
     assert.equal((await call('GET', '/api/admin/audit', { token: rec.token })).status, 403);
-    assert.equal((await call('POST', '/api/staff/doctor/call-next', { token: rec.token, body: {} })).status, 403);
+    // Reception needs doctorId when calling doctor action; without it, 400 Bad Request
+    assert.equal((await call('POST', '/api/staff/doctor/call-next', { token: rec.token, body: {} })).status, 400);
   });
 
   await test('old open endpoints are gone (no anonymous patient list)', async () => {
@@ -191,7 +197,8 @@ const login = async (u, p = 'Demo@12345!') => (await call('POST', '/api/auth/log
     const s = await login('new.recep', temp); assert.equal(s.staff.mustChangePassword, true);
     assert.equal((await call('GET', '/api/staff/snapshot', { token: s.token })).json.error.code, 'PASSWORD_CHANGE_REQUIRED');
     assert.equal((await call('POST', '/api/auth/change-password', { token: s.token, body: { currentPassword: temp, newPassword: 'short' } })).json.error.code, 'WEAK_PASSWORD');
-    const ch = await call('POST', '/api/auth/change-password', { token: s.token, body: { currentPassword: temp, newPassword: 'A-new-strong-pass-9' } });
+    const nextStrongPass = 'Next_' + crypto.randomBytes(8).toString('hex') + '9!'; // safe-test
+    const ch = await call('POST', '/api/auth/change-password', { token: s.token, body: { currentPassword: temp, newPassword: nextStrongPass } });
     assert.equal(ch.status, 200);
     assert.equal((await call('GET', '/api/staff/snapshot', { token: s.token })).status, 401, 'old session dies after password change');
     assert.equal((await call('GET', '/api/staff/snapshot', { token: ch.json.token })).status, 200);

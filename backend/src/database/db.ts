@@ -68,7 +68,8 @@ function demoState(): DatabaseState {
     mk('doc-3', 'Dr. Patil', 'dept-ortho', 'Room 3', 8),
     mk('doc-4', 'Dr. Kulkarni', 'dept-pediatrics', 'Room 4', 7)
   ];
-  const pw = hashPassword('Demo@12345!');
+  const demoPassword = config.demoPassword || config.staffPassword || randomPassword();
+  const pw = hashPassword(demoPassword);
   const st = (username: string, displayName: string, role: Staff['role'], doctorId?: string): Staff => ({
     id: newId('stf'), username, displayName, role, doctorId, passwordHash: pw,
     mustChangePassword: false, tokenVersion: 1, isActive: true, createdAt: ts
@@ -216,16 +217,49 @@ export class PersistentDatabase {
   }
 
   private bootstrapAdmin(): void {
+    const ts = nowIso();
+    const initialStaffPassword = config.staffPassword || config.adminPassword;
+
+    // Ensure baseline staff accounts exist
+    const defaultStaff = [
+      { username: 'admin', displayName: 'Administrator', role: 'ADMIN' as const },
+      { username: 'reception', displayName: 'Reception Desk', role: 'RECEPTION' as const },
+      { username: 'dr.sharma', displayName: 'Dr. Sharma', role: 'DOCTOR' as const, doctorId: 'doc-1' },
+      { username: 'dr.verma', displayName: 'Dr. Verma', role: 'DOCTOR' as const, doctorId: 'doc-2' }
+    ];
+
+    for (const ds of defaultStaff) {
+      let existing = this.state.staff.find((s) => s.username === ds.username);
+      if (!existing) {
+        const passwordToUse = initialStaffPassword || randomPassword();
+        existing = {
+          id: newId('stf'),
+          username: ds.username,
+          displayName: ds.displayName,
+          role: ds.role,
+          doctorId: ds.doctorId,
+          passwordHash: hashPassword(passwordToUse),
+          mustChangePassword: !initialStaffPassword,
+          tokenVersion: 1,
+          isActive: true,
+          createdAt: ts
+        };
+        this.state.staff.push(existing);
+        if (!initialStaffPassword) {
+          logger.info(`[SECURITY] Initialized staff user '${ds.username}' with random temporary password: ${passwordToUse}`);
+          if (ds.role === 'ADMIN') {
+            this.bootstrapNotice = { username: ds.username, password: passwordToUse };
+          }
+        }
+      } else if (initialStaffPassword && !existing.passwordHash) {
+        existing.passwordHash = hashPassword(initialStaffPassword);
+      }
+    }
+
     if (this.state.staff.some((s) => s.role === 'ADMIN' && s.isActive)) {
       this.adminPasswordIgnored = Boolean(config.adminPassword);
       return;
     }
-    const password = config.adminPassword || randomPassword();
-    this.state.staff.push({
-      id: newId('stf'), username: config.adminUsername, displayName: 'Administrator', role: 'ADMIN',
-      passwordHash: hashPassword(password), mustChangePassword: true, tokenVersion: 1, isActive: true, createdAt: nowIso()
-    });
-    this.bootstrapNotice = { username: config.adminUsername, password };
   }
 
   public getState(): DatabaseState { return this.state; }
