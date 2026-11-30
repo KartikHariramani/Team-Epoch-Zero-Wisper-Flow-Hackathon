@@ -1,5 +1,6 @@
 import path from 'path';
 import { readFileSync } from 'fs';
+import { SARVAM_API_KEY } from './constants';
 
 function loadLocalEnv(): void {
   try {
@@ -23,17 +24,8 @@ const int = (v: string | undefined, d: number) => {
 };
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
-
-function readLocalSarvamKey(): string {
-  if (process.env.SARVAM_API_KEY) return process.env.SARVAM_API_KEY;
-  try {
-    const envFile = readFileSync(path.resolve(__dirname, '../../.env'), 'utf8').replace(/^\uFEFF/, '');
-    const assignment = envFile.split(/\r?\n/).find((line) => /^\s*SARVAM_API_KEY\s*=/.test(line));
-    return assignment?.slice(assignment.indexOf('=') + 1).trim().replace(/^("|')|("|')$/g, '') || '';
-  } catch {
-    return '';
-  }
-}
+const getConfiguredSarvamKey = (key: string): string =>
+  key === 'sk_your_sarvam_api_key_here' ? '' : key;
 
 export const config = {
   nodeEnv: NODE_ENV,
@@ -54,7 +46,7 @@ export const config = {
   seedDemo: bool(process.env.SEED_DEMO, false),
   notifyWebhookUrl: process.env.NOTIFY_WEBHOOK_URL || '',
   notifyWebhookSecret: process.env.NOTIFY_WEBHOOK_SECRET || '',
-  sarvamApiKey: readLocalSarvamKey(),
+  sarvamApiKey: getConfiguredSarvamKey(SARVAM_API_KEY),
   warnMinutes: int(process.env.WARN_MINUTES, 10),
   maxActiveTokensPerPhone: int(process.env.MAX_ACTIVE_TOKENS_PER_PHONE, 1),
   selfRegisterPerHourPerIp: int(process.env.SELF_REGISTER_PER_HOUR_PER_IP, 8),

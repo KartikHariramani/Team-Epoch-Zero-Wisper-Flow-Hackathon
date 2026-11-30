@@ -78,6 +78,8 @@ export const api = {
   /* ───── staff auth ───── */
   login: (username: string, password: string) =>
     request<{ token: string; staff: Staff; hospitalName: string }>('/auth/login', { method: 'POST', body: { username, password } }),
+  demoLogin: () =>
+    request<{ token: string; staff: Staff; hospitalName: string }>('/auth/demo-login', { method: 'POST', body: {} }),
   me: () => request<{ staff: Staff; hospitalName: string }>('/auth/me', { staff: true }),
   changePassword: (currentPassword: string, newPassword: string) =>
     post<{ token: string; staff: Staff }>('/auth/change-password', { currentPassword, newPassword }),

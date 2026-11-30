@@ -1,32 +1,28 @@
 import React, { useState } from 'react';
-import { Loader2, LockKeyhole } from 'lucide-react';
+import { Loader2, LogIn } from 'lucide-react';
 import { api, staffSession } from '../services/api';
 import { Staff } from '../types';
 import { BrandMark } from '../components/ui';
 import { Field } from './common';
 
 export const LoginForm: React.FC<{ hospitalName?: string; onSignedIn: (s: Staff) => void }> = ({ hospitalName, onSignedIn }) => {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setError(null);
-    try { const r = await api.login(username, password); staffSession.set(r.token); onSignedIn(r.staff); }
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try { const r = await api.demoLogin(); staffSession.set(r.token); onSignedIn(r.staff); }
     catch (err) { setError(err instanceof Error ? err.message : 'Sign-in failed.'); }
     finally { setBusy(false); }
   };
   return (
-    <form onSubmit={submit} className="card mx-auto w-full max-w-md p-8">
+    <section className="card mx-auto w-full max-w-md p-8">
       <div className="mb-6 flex items-center gap-3"><span className="rounded-2xl bg-ink p-2 text-cream"><BrandMark /></span><div><h1 className="text-2xl font-bold">Staff sign-in</h1><p className="text-sm text-muted">{hospitalName || 'MediFlow Voice'}</p></div></div>
       <div className="grid gap-4">
-        <Field label="Username"><input className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" required autoFocus /></Field>
-        <Field label="Password"><input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></Field>
         {error && <p role="alert" className="text-sm font-semibold text-status-crimson">{error}</p>}
-        <button className="btn-primary" disabled={busy || !username || !password}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}Sign in</button>
+        <button type="button" className="btn-primary" onClick={() => void submit()} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}Continue to demo staff dashboard</button>
         <a href="#/" className="text-center text-sm font-semibold text-muted underline">Back to patient view</a>
       </div>
-    </form>
+    </section>
   );
 };
 

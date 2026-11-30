@@ -11,7 +11,7 @@ const speakers = {
 const languageCodes = { hi: 'hi-IN', mr: 'mr-IN', en: 'en-IN' } as const;
 
 export async function synthesizeSpeech(text: string, language: SupportedLanguage): Promise<Buffer> {
-  if (!config.sarvamApiKey) throw new ApiError(503, 'Speech service is not configured.', 'TTS_NOT_CONFIGURED');
+  if (!config.sarvamApiKey) throw new ApiError(503, 'Speech service is not configured. Add a Sarvam API key in backend/src/constants.ts.', 'TTS_NOT_CONFIGURED');
 
   const client = new SarvamAIClient({ apiSubscriptionKey: config.sarvamApiKey });
   const response = await client.textToSpeech.convert({

@@ -40,6 +40,22 @@ authRouter.post('/login', (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Passwordless sign-in is deliberately limited to the explicitly seeded demo deployment.
+authRouter.post('/demo-login', (req, res, next) => {
+  try {
+    if (!config.seedDemo) throw ApiError.forbidden('Demo sign-in is disabled.', 'DEMO_LOGIN_DISABLED');
+    const staff = db.getStaffByUsername('admin');
+    if (!staff || !staff.isActive || staff.role !== 'ADMIN') {
+      throw ApiError.unauthorized('The demo administrator account is unavailable.', 'DEMO_LOGIN_UNAVAILABLE');
+    }
+    staff.lastLoginAt = nowIso();
+    db.save();
+    db.audit({ actor: staff.username, role: staff.role, action: 'DEMO_LOGIN', ip: req.ip });
+    const { token, expiresAt } = signSession(staff);
+    res.json({ success: true, token, expiresAt, staff: publicStaff(staff), hospitalName: config.hospitalName });
+  } catch (e) { next(e); }
+});
+
 authRouter.get('/me', requireStaff(), (req: AuthedRequest, res) => {
   res.json({ success: true, staff: publicStaff(req.staff!), hospitalName: config.hospitalName });
 });
