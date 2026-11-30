@@ -48,9 +48,9 @@ HOST=0.0.0.0
 HOSPITAL_NAME="City Civil Hospital"
 HOSPITAL_TZ="Asia/Kolkata"
 
-# Security & Secrets
-SESSION_SECRET="mediflow-super-secret-hmac-key-2026-production"
-PIN_HMAC_SECRET="mediflow-pin-encryption-secret-key-9821"
+# Security & Secrets (Generate with `openssl rand -hex 32`)
+SESSION_SECRET=""
+PIN_HMAC_SECRET=""
 
 # CORS Configuration (Comma-separated)
 CORS_ALLOWED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000,http://192.168.1.100:3000"

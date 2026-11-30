@@ -41,6 +41,8 @@ export const config = {
   sessionHours: int(process.env.SESSION_HOURS, 12),
   adminUsername: process.env.ADMIN_USERNAME || 'admin',
   adminPassword: process.env.ADMIN_PASSWORD || '',
+  staffPassword: process.env.STAFF_PASSWORD || '',
+  demoPassword: process.env.DEMO_PASSWORD || '',
   allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
   trustProxy: bool(process.env.TRUST_PROXY, false),
   seedDemo: bool(process.env.SEED_DEMO, false),
