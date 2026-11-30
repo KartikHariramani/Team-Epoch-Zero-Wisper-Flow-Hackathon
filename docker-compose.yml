@@ -1,23 +1,19 @@
-version: '3.8'
-
 services:
-  mediflow-voice:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  mediflow:
+    build: { context: ., dockerfile: Dockerfile }
     image: mediflow-voice:latest
-    container_name: mediflow_voice_app
+    container_name: mediflow_voice
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "5000:5000"          # put a TLS reverse proxy (nginx/Caddy) in front: see README "Going live"
+    env_file: .env           # copy .env.example to .env and edit
     environment:
-      - PORT=5000
-      - NODE_ENV=production
-      - DB_PATH=/app/data/mediflow.db
-      - DEFAULT_AVG_CONSULT_MINUTES=5
+      NODE_ENV: production
+      PORT: "5000"
+      DB_PATH: /app/data/mediflow.json
     volumes:
       - mediflow_data:/app/data
+    stop_grace_period: 15s   # lets the server flush the database on shutdown
 
 volumes:
   mediflow_data:
-    driver: local

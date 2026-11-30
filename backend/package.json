@@ -6,11 +6,15 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/server.js",
-    "dev": "ts-node src/server.ts"
+    "dev": "ts-node src/server.ts",
+    "test": "npm run build && node test/integration.test.js",
+    "test:nlp": "node test_nlp.js",
+    "admin:reset": "node dist/cli.js reset-admin"
   },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "sarvamai": "^1.1.23"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
@@ -18,5 +22,8 @@
     "@types/node": "^20.12.7",
     "ts-node": "^10.9.2",
     "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

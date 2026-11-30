@@ -1,292 +1,339 @@
 import fs from 'fs';
 import path from 'path';
-import { Department, Doctor, Patient, ReminderEvent, Token } from '../types';
+import crypto from 'crypto';
+import { config } from '../config';
+import { logger } from '../utils/logger';
+import { hashPassword, randomPassword } from '../security/password';
+import { AuditEntry, Department, Doctor, Patient, ReminderEvent, Staff, Token } from '../types';
 
 export interface DatabaseState {
+  schemaVersion: number;
   departments: Department[];
   doctors: Doctor[];
   patients: Patient[];
-  tokens: Token[];
+  tokens: Token[]; // today's tokens only; older days are archived without personal data
   reminderEvents: ReminderEvent[];
+  staff: Staff[];
   counters: {
-    tokenSequence: number;
     patientSequence: number;
+    tokenSequence: Record<string, number>; // key: "<date>|<departmentId>"
+  };
+  meta: { sessionSecret: string; lastRolloverDate: string };
+}
+
+export const SCHEMA_VERSION = 2;
+
+/** Hospital-local calendar date (YYYY-MM-DD) – tokens reset at local midnight, not UTC. */
+export function todayString(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: config.timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(now);
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+export const newId = (prefix: string) => `${prefix}-${crypto.randomBytes(6).toString('hex')}`;
+
+function emptyState(): DatabaseState {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    departments: [{ id: 'dept-gen-opd', name: 'General OPD', description: 'General outpatient consultation', tokenPrefix: 'G', isActive: true }],
+    doctors: [],
+    patients: [],
+    tokens: [],
+    reminderEvents: [],
+    staff: [],
+    counters: { patientSequence: 0, tokenSequence: {} },
+    meta: { sessionSecret: crypto.randomBytes(32).toString('hex'), lastRolloverDate: todayString() }
   };
 }
 
-const dbFilePath = process.env.DB_PATH || path.resolve(__dirname, '../../data/mediflow.json');
-
-const initialSeedState: DatabaseState = {
-  departments: [
-    {
-      id: 'dept-gen-opd',
-      name: 'General OPD',
-      description: 'Outpatient consultation for general health conditions',
-      isActive: true
-    },
-    {
-      id: 'dept-ortho',
-      name: 'Orthopedics',
-      description: 'Bone, joint, and musculoskeletal care',
-      isActive: true
-    },
-    {
-      id: 'dept-pediatrics',
-      name: 'Pediatrics',
-      description: 'Child and adolescent healthcare',
-      isActive: true
-    }
-  ],
-  doctors: [
-    {
-      id: 'doc-1',
-      name: 'Dr. Sharma (OPD Cabin 1)',
-      departmentId: 'dept-gen-opd',
-      isAvailable: true,
-      averageConsultationMinutes: parseInt(process.env.DEFAULT_AVG_CONSULT_MINUTES || '5', 10),
-      currentTokenId: 'tok-1',
-      currentTokenNumber: 'A-101',
-      createdAt: new Date(Date.now() - 60 * 60000).toISOString(),
-      updatedAt: new Date().toISOString()
-    },
-    {
-      id: 'doc-2',
-      name: 'Dr. Verma (OPD Cabin 2)',
-      departmentId: 'dept-gen-opd',
-      isAvailable: true,
-      averageConsultationMinutes: 6,
-      createdAt: new Date(Date.now() - 60 * 60000).toISOString(),
-      updatedAt: new Date().toISOString()
-    }
-  ],
-  patients: [
-    {
-      id: 'pat-1',
-      fullName: 'Ramesh Kumar',
-      language: 'hi',
-      createdAt: new Date(Date.now() - 30 * 60000).toISOString()
-    },
-    {
-      id: 'pat-2',
-      fullName: 'Sunita Patil',
-      language: 'mr',
-      createdAt: new Date(Date.now() - 20 * 60000).toISOString()
-    }
-  ],
-  tokens: [
-    {
-      id: 'tok-1',
-      tokenNumber: 'A-101',
-      patientId: 'pat-1',
-      patientName: 'Ramesh Kumar',
-      departmentId: 'dept-gen-opd',
-      departmentName: 'General OPD',
-      doctorId: 'doc-1',
-      doctorName: 'Dr. Sharma (OPD Cabin 1)',
-      language: 'hi',
-      status: 'CALLED',
-      sequenceNumber: 101,
-      registeredAt: new Date(Date.now() - 25 * 60000).toISOString(),
-      calledAt: new Date(Date.now() - 3 * 60000).toISOString(),
-      createdAt: new Date(Date.now() - 25 * 60000).toISOString()
-    },
-    {
-      id: 'tok-2',
-      tokenNumber: 'A-102',
-      patientId: 'pat-2',
-      patientName: 'Sunita Patil',
-      departmentId: 'dept-gen-opd',
-      departmentName: 'General OPD',
-      doctorId: 'doc-1',
-      doctorName: 'Dr. Sharma (OPD Cabin 1)',
-      language: 'mr',
-      status: 'WAITING',
-      sequenceNumber: 102,
-      registeredAt: new Date(Date.now() - 15 * 60000).toISOString(),
-      createdAt: new Date(Date.now() - 15 * 60000).toISOString()
-    }
-  ],
-  reminderEvents: [],
-  counters: {
-    tokenSequence: 102,
-    patientSequence: 2
-  }
-};
+function demoState(): DatabaseState {
+  const s = emptyState();
+  const ts = nowIso();
+  s.departments = [
+    { id: 'dept-gen-opd', name: 'General OPD', description: 'General outpatient consultation', tokenPrefix: 'G', isActive: true },
+    { id: 'dept-ortho', name: 'Orthopedics', description: 'Bone and joint care', tokenPrefix: 'O', isActive: true },
+    { id: 'dept-pediatrics', name: 'Pediatrics', description: 'Child healthcare', tokenPrefix: 'P', isActive: true }
+  ];
+  const mk = (id: string, name: string, dept: string, room: string, avg: number): Doctor => ({
+    id, name, departmentId: dept, roomLabel: room, isActive: true, isAvailable: true,
+    averageConsultationMinutes: avg, createdAt: ts, updatedAt: ts
+  });
+  s.doctors = [
+    mk('doc-1', 'Dr. Sharma', 'dept-gen-opd', 'Room 1', 6),
+    mk('doc-2', 'Dr. Verma', 'dept-gen-opd', 'Room 2', 6),
+    mk('doc-3', 'Dr. Patil', 'dept-ortho', 'Room 3', 8),
+    mk('doc-4', 'Dr. Kulkarni', 'dept-pediatrics', 'Room 4', 7)
+  ];
+  const pw = hashPassword('Demo@12345!');
+  const st = (username: string, displayName: string, role: Staff['role'], doctorId?: string): Staff => ({
+    id: newId('stf'), username, displayName, role, doctorId, passwordHash: pw,
+    mustChangePassword: false, tokenVersion: 1, isActive: true, createdAt: ts
+  });
+  s.staff = [
+    st('admin', 'Demo Admin', 'ADMIN'),
+    st('reception', 'Demo Reception', 'RECEPTION'),
+    st('dr.sharma', 'Dr. Sharma', 'DOCTOR', 'doc-1'),
+    st('dr.verma', 'Dr. Verma', 'DOCTOR', 'doc-2')
+  ];
+  return s;
+}
 
 export class PersistentDatabase {
   private state: DatabaseState;
   private readonly filePath: string;
+  private saveTimer: NodeJS.Timeout | null = null;
+  private lastBackupAt = 0;
+  private lastBakCopyAt = 0;
+  /** Credentials generated on first run (printed once, never stored in clear). */
+  public bootstrapNotice: { username: string; password: string } | null = null;
+  /** True when ADMIN_PASSWORD is set but an admin already exists, so the value was NOT applied. */
+  public adminPasswordIgnored = false;
 
   constructor(customFilePath?: string) {
-    this.filePath = customFilePath || dbFilePath;
+    this.filePath = customFilePath || config.dbPath;
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     this.state = this.load();
+    this.bootstrapAdmin();
+    this.flushSync();
+  }
+
+  /* ───────── load / save (crash-safe) ───────── */
+  private readJson(file: string): any {
+    return JSON.parse(fs.readFileSync(file, 'utf-8'));
   }
 
   private load(): DatabaseState {
-    try {
-      const dir = path.dirname(this.filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+    const bak = `${this.filePath}.bak`;
+    let parsed: any = null;
+    if (fs.existsSync(this.filePath)) {
+      try {
+        parsed = this.readJson(this.filePath);
+      } catch (err) {
+        // Never silently start from demo data over a damaged real database.
+        const corrupt = `${this.filePath}.corrupt-${Date.now()}`;
+        try { fs.copyFileSync(this.filePath, corrupt); } catch { /* ignore */ }
+        logger.error('Database file unreadable; preserved a copy', { corrupt, error: String(err) });
+        if (fs.existsSync(bak)) {
+          try { parsed = this.readJson(bak); logger.warn('Recovered database from .bak'); } catch { /* fall through */ }
+        }
+        if (!parsed) throw new Error(`Database ${this.filePath} is corrupt and no valid backup exists. Restore from backups/ or remove the file to start fresh.`);
       }
-      if (fs.existsSync(this.filePath)) {
-        const raw = fs.readFileSync(this.filePath, 'utf-8');
-        const parsed = JSON.parse(raw);
-        // Ensure all required collections exist
-        return {
-          departments: parsed.departments || initialSeedState.departments,
-          doctors: parsed.doctors || initialSeedState.doctors,
-          patients: parsed.patients || initialSeedState.patients,
-          tokens: parsed.tokens || initialSeedState.tokens,
-          reminderEvents: parsed.reminderEvents || [],
-          counters: parsed.counters || initialSeedState.counters
-        };
-      }
-    } catch (err) {
-      console.warn(`[Database] Initializing with default seed state due to load error:`, err);
     }
-    this.saveState(initialSeedState);
-    return JSON.parse(JSON.stringify(initialSeedState));
+    if (!parsed) return config.seedDemo ? demoState() : emptyState();
+    return this.migrate(parsed);
   }
 
-  public saveState(stateToSave?: DatabaseState): void {
-    try {
-      if (stateToSave) this.state = stateToSave;
-      const dir = path.dirname(this.filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+  private migrate(p: any): DatabaseState {
+    const base = emptyState();
+    const s: DatabaseState = {
+      schemaVersion: SCHEMA_VERSION,
+      departments: p.departments || base.departments,
+      doctors: p.doctors || [],
+      patients: p.patients || [],
+      tokens: p.tokens || [],
+      reminderEvents: p.reminderEvents || [],
+      staff: p.staff || [],
+      counters: {
+        patientSequence: p.counters?.patientSequence ?? 0,
+        tokenSequence: typeof p.counters?.tokenSequence === 'object' && p.counters?.tokenSequence ? p.counters.tokenSequence : {}
+      },
+      meta: {
+        sessionSecret: p.meta?.sessionSecret || base.meta.sessionSecret,
+        lastRolloverDate: p.meta?.lastRolloverDate || todayString()
       }
-      fs.writeFileSync(this.filePath, JSON.stringify(this.state, null, 2), 'utf-8');
-    } catch (err) {
-      console.error(`[Database] Failed to save state to ${this.filePath}:`, err);
-    }
-  }
-
-  // --- Transactions / Reset ---
-  public resetToSeed(): void {
-    this.state = JSON.parse(JSON.stringify(initialSeedState));
-    this.saveState();
-  }
-
-  public getState(): DatabaseState {
-    return this.state;
-  }
-
-  // --- Departments ---
-  public getDepartments(): Department[] {
-    return this.state.departments.filter(d => d.isActive);
-  }
-
-  public getDepartmentById(id: string): Department | undefined {
-    return this.state.departments.find(d => d.id === id);
-  }
-
-  // --- Doctors ---
-  public getDoctors(): Doctor[] {
-    return this.state.doctors;
-  }
-
-  public getDoctorById(id: string): Doctor | undefined {
-    return this.state.doctors.find(d => d.id === id);
-  }
-
-  public updateDoctor(id: string, updates: Partial<Doctor>): Doctor | null {
-    const doctor = this.state.doctors.find(d => d.id === id);
-    if (!doctor) return null;
-    Object.assign(doctor, updates, { updatedAt: new Date().toISOString() });
-    this.saveState();
-    return doctor;
-  }
-
-  // --- Patients ---
-  public getPatients(): Patient[] {
-    return this.state.patients;
-  }
-
-  public getPatientById(id: string): Patient | undefined {
-    return this.state.patients.find(p => p.id === id);
-  }
-
-  public createPatient(patientData: Omit<Patient, 'id' | 'createdAt'>): Patient {
-    this.state.counters.patientSequence += 1;
-    const newPatient: Patient = {
-      id: `pat-${this.state.counters.patientSequence}`,
-      ...patientData,
-      createdAt: new Date().toISOString()
     };
-    this.state.patients.push(newPatient);
-    this.saveState();
-    return newPatient;
+    // v1 -> v2 field defaults
+    const used = new Set<string>();
+    s.departments.forEach((d, i) => {
+      let pre = (d.tokenPrefix || d.name.trim().charAt(0) || String.fromCharCode(65 + i)).toUpperCase().replace(/[^A-Z]/g, '') || 'X';
+      while (used.has(pre)) pre += 'X';
+      used.add(pre);
+      d.tokenPrefix = pre.slice(0, 3);
+    });
+    s.doctors.forEach((d, i) => {
+      d.roomLabel = d.roomLabel || `Room ${i + 1}`;
+      if (d.isActive === undefined) d.isActive = true;
+    });
+    s.tokens.forEach((t) => {
+      t.queueDate = t.queueDate || todayString(new Date(t.registeredAt || Date.now()));
+      t.priority = t.priority || 'NORMAL';
+      t.source = t.source || 'SELF';
+      t.callCount = t.callCount ?? (t.calledAt ? 1 : 0);
+      t.queuedAt = t.queuedAt || t.registeredAt;
+      t.pinHash = t.pinHash || '';
+    });
+    return s;
   }
 
-  // --- Tokens ---
-  public getTokens(): Token[] {
-    return this.state.tokens;
+  /** Coalesces bursts of writes into one atomic file replace. */
+  public scheduleSave(): void {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => { this.saveTimer = null; this.flushSync(); }, 120);
+    this.saveTimer.unref?.();
   }
 
-  public getTokenById(id: string): Token | undefined {
-    return this.state.tokens.find(t => t.id === id);
+  public flushSync(): void {
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
+    try {
+      const tmp = `${this.filePath}.tmp`;
+      const fd = fs.openSync(tmp, 'w');
+      try {
+        fs.writeSync(fd, JSON.stringify(this.state));
+        fs.fsyncSync(fd);
+      } finally { fs.closeSync(fd); }
+      const now = Date.now();
+      if (fs.existsSync(this.filePath) && now - this.lastBakCopyAt > 60_000) {
+        fs.copyFileSync(this.filePath, `${this.filePath}.bak`);
+        this.lastBakCopyAt = now;
+      }
+      fs.renameSync(tmp, this.filePath);
+      this.backupIfDue(now);
+    } catch (err) {
+      logger.error('Failed to persist database', { error: String(err) });
+    }
+  }
+
+  private backupIfDue(now: number): void {
+    if (now - this.lastBackupAt < 60 * 60_000) return;
+    this.lastBackupAt = now;
+    try {
+      const dir = path.join(path.dirname(this.filePath), 'backups');
+      fs.mkdirSync(dir, { recursive: true });
+      const stamp = new Date(now).toISOString().replace(/[:T]/g, '-').slice(0, 13);
+      fs.copyFileSync(this.filePath, path.join(dir, `mediflow-${stamp}.json`));
+      const cutoff = now - config.backupKeepDays * 86_400_000;
+      for (const f of fs.readdirSync(dir)) {
+        const full = path.join(dir, f);
+        if (fs.statSync(full).mtimeMs < cutoff) fs.unlinkSync(full);
+      }
+    } catch (err) {
+      logger.warn('Backup failed', { error: String(err) });
+    }
+  }
+
+  private bootstrapAdmin(): void {
+    if (this.state.staff.some((s) => s.role === 'ADMIN' && s.isActive)) {
+      this.adminPasswordIgnored = Boolean(config.adminPassword);
+      return;
+    }
+    const password = config.adminPassword || randomPassword();
+    this.state.staff.push({
+      id: newId('stf'), username: config.adminUsername, displayName: 'Administrator', role: 'ADMIN',
+      passwordHash: hashPassword(password), mustChangePassword: true, tokenVersion: 1, isActive: true, createdAt: nowIso()
+    });
+    this.bootstrapNotice = { username: config.adminUsername, password };
+  }
+
+  public getState(): DatabaseState { return this.state; }
+  public save(): void { this.scheduleSave(); }
+
+  /* ───────── daily rollover: expire + archive without personal data ───────── */
+  public rolloverIfNeeded(): boolean {
+    const today = todayString();
+    if (this.state.meta.lastRolloverDate === today && !this.state.tokens.some((t) => t.queueDate !== today)) return false;
+    const old = this.state.tokens.filter((t) => t.queueDate !== today);
+    const byDate = new Map<string, any[]>();
+    for (const t of old) {
+      if (['WAITING', 'CALLED', 'IN_CONSULTATION'].includes(t.status)) {
+        t.status = 'CANCELLED'; t.cancelReason = 'AUTO_EXPIRED_END_OF_DAY'; t.cancelledAt = nowIso();
+      }
+      const rec = {
+        tokenNumber: t.tokenNumber, queueDate: t.queueDate, departmentId: t.departmentId, departmentName: t.departmentName,
+        doctorId: t.doctorId, doctorName: t.doctorName, status: t.status, priority: t.priority, source: t.source,
+        registeredAt: t.registeredAt, calledAt: t.calledAt, startedAt: t.startedAt, completedAt: t.completedAt,
+        cancelledAt: t.cancelledAt, skippedAt: t.skippedAt, cancelReason: t.cancelReason, callCount: t.callCount
+      };
+      if (!byDate.has(t.queueDate)) byDate.set(t.queueDate, []);
+      byDate.get(t.queueDate)!.push(rec);
+    }
+    try {
+      const dir = path.join(path.dirname(this.filePath), 'archive');
+      fs.mkdirSync(dir, { recursive: true });
+      for (const [date, rows] of byDate) {
+        fs.appendFileSync(path.join(dir, `${date}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+      }
+    } catch (err) {
+      logger.error('Archive failed; keeping old tokens in place', { error: String(err) });
+      return false;
+    }
+    this.state.tokens = this.state.tokens.filter((t) => t.queueDate === today);
+    const keepPatients = new Set(this.state.tokens.map((t) => t.patientId));
+    this.state.patients = this.state.patients.filter((p) => keepPatients.has(p.id)); // personal data leaves with the day
+    const keepTokens = new Set(this.state.tokens.map((t) => t.id));
+    this.state.reminderEvents = this.state.reminderEvents.filter((r) => keepTokens.has(r.tokenId));
+    for (const k of Object.keys(this.state.counters.tokenSequence)) {
+      if (!k.startsWith(`${today}|`)) delete this.state.counters.tokenSequence[k];
+    }
+    for (const d of this.state.doctors) {
+      if (d.currentTokenId && !keepTokens.has(d.currentTokenId)) { d.currentTokenId = undefined; d.currentTokenNumber = undefined; }
+    }
+    this.state.meta.lastRolloverDate = today;
+    logger.info('Daily rollover complete', { archived: old.length, today });
+    this.flushSync();
+    return true;
+  }
+
+  public readArchive(date: string): any[] {
+    const file = path.join(path.dirname(this.filePath), 'archive', `${date}.jsonl`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !fs.existsSync(file)) return [];
+    return fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  }
+
+  /* ───────── audit trail (append-only file, not part of the queue state) ───────── */
+  public audit(entry: Omit<AuditEntry, 'at'>): void {
+    try {
+      fs.appendFileSync(path.join(path.dirname(this.filePath), 'audit.log'), JSON.stringify({ at: nowIso(), ...entry }) + '\n');
+    } catch (err) {
+      logger.error('Audit write failed', { error: String(err) });
+    }
+  }
+
+  public readAudit(limit = 200): AuditEntry[] {
+    const file = path.join(path.dirname(this.filePath), 'audit.log');
+    if (!fs.existsSync(file)) return [];
+    const size = fs.statSync(file).size;
+    const len = Math.min(size, 1_000_000);
+    const fd = fs.openSync(file, 'r');
+    try {
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, size - len);
+      return buf.toString('utf-8').split('\n').filter(Boolean).slice(-limit).reverse().flatMap((l) => {
+        try { return [JSON.parse(l) as AuditEntry]; } catch { return []; }
+      });
+    } finally { fs.closeSync(fd); }
+  }
+
+  /* ───────── helpers ───────── */
+  public nextTokenNumber(dept: Department): { sequenceNumber: number; tokenNumber: string } {
+    const key = `${todayString()}|${dept.id}`;
+    const n = (this.state.counters.tokenSequence[key] || 0) + 1;
+    this.state.counters.tokenSequence[key] = n;
+    return { sequenceNumber: n, tokenNumber: `${dept.tokenPrefix}-${String(n).padStart(3, '0')}` };
+  }
+
+  public nextPatientId(): string {
+    this.state.counters.patientSequence += 1;
+    return `pat-${this.state.counters.patientSequence}`;
   }
 
   public getTokenByNumber(tokenNumber: string): Token | undefined {
-    const normalized = tokenNumber.trim().toUpperCase();
-    return this.state.tokens.find(t => t.tokenNumber.toUpperCase() === normalized);
+    const n = (tokenNumber || '').trim().toUpperCase();
+    return this.state.tokens.find((t) => t.tokenNumber.toUpperCase() === n);
   }
-
-  public getNextTokenSequence(): { sequenceNumber: number; tokenNumber: string } {
-    this.state.counters.tokenSequence += 1;
-    const seq = this.state.counters.tokenSequence;
-    this.saveState();
-    return {
-      sequenceNumber: seq,
-      tokenNumber: `A-${seq}`
-    };
-  }
-
-  public addToken(token: Token): void {
-    this.state.tokens.push(token);
-    this.saveState();
-  }
-
-  public updateToken(tokenNumber: string, updates: Partial<Token>): Token | null {
-    const normalized = tokenNumber.trim().toUpperCase();
-    const token = this.state.tokens.find(t => t.tokenNumber.toUpperCase() === normalized);
-    if (!token) return null;
-    Object.assign(token, updates);
-    this.saveState();
-    return token;
-  }
-
-  // --- Reminder Events ---
-  public getReminderEvents(): ReminderEvent[] {
-    return this.state.reminderEvents;
-  }
-
-  public hasReminderEvent(tokenNumber: string, thresholdMinutes: number): boolean {
-    const normalized = tokenNumber.trim().toUpperCase();
-    return this.state.reminderEvents.some(
-      r => r.tokenNumber.toUpperCase() === normalized && r.thresholdMinutes === thresholdMinutes
-    );
-  }
-
-  public addReminderEvent(event: Omit<ReminderEvent, 'id' | 'createdAt'>): ReminderEvent {
-    const newEvent: ReminderEvent = {
-      id: `rem-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      ...event,
-      createdAt: new Date().toISOString()
-    };
-    this.state.reminderEvents.push(newEvent);
-    this.saveState();
-    return newEvent;
-  }
-
-  // Legacy compatibility accessor
-  public getNextTokenNumber(): string {
-    return this.getNextTokenSequence().tokenNumber;
-  }
-
-  public toggleDoctorAvailability(doctorId: string, isAvailable: boolean): Doctor | null {
-    return this.updateDoctor(doctorId, { isAvailable });
+  public getDoctorById(id: string): Doctor | undefined { return this.state.doctors.find((d) => d.id === id); }
+  public getDepartmentById(id: string): Department | undefined { return this.state.departments.find((d) => d.id === id); }
+  public getPatientById(id: string): Patient | undefined { return this.state.patients.find((p) => p.id === id); }
+  public getStaffByUsername(u: string): Staff | undefined {
+    const n = (u || '').trim().toLowerCase();
+    return this.state.staff.find((s) => s.username.toLowerCase() === n);
   }
 }
 
 export const db = new PersistentDatabase();
+
+const shutdown = () => { try { db.flushSync(); } catch { /* ignore */ } };
+process.on('exit', shutdown);

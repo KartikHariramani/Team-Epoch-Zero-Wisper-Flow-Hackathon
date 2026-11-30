@@ -24,7 +24,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
   // 3. CHECK_WAIT_TIME ("Mera number kab aayega?", "माझा नंबर कधी येईल?", "मेरा नंबर कब आएगा?")
   {
     intent: 'CHECK_WAIT_TIME',
-    regex: /(kab aayega|kitna time|kitna samay|wait time|kiti vel|kitna intezar|when will my turn|how long|kiti vel lagel|meri bari kab|number kab|bari kab aayegi|kiti wel|कब आएगा|कधी येईल|किती वेळ|कितना समय|प्रतीक्षा|बारी कब)/i,
+    regex: /(when is my turn|when is my number|माझी पाळी कधी|kab aayega|kitna time|kitna samay|wait time|kiti vel|kitna intezar|when will my turn|how long|kiti vel lagel|meri bari kab|number kab|bari kab aayegi|kiti wel|कब आएगा|कधी येईल|किती वेळ|कितना समय|प्रतीक्षा|बारी कब)/i,
     minConfidence: 0.88
   },
   // 4. CHECK_QUEUE_POSITION ("Mere aage kitne log hain?", "माझ्या पुढे किती लोक आहेत?", "मेरे आगे कितने मरीज हैं?")
@@ -48,7 +48,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
   // 7. REGISTER_PATIENT ("Mujhe doctor se milna hai", "मला डॉक्टरना दाखवायचे आहे", "मुझे डॉक्टर से मिलना है", "नवीन पेशंट")
   {
     intent: 'REGISTER_PATIENT',
-    regex: /(doctor se milna|dr se milna|checkup|parchi|dawa|appointment|bimar|register|milna hai|navin token|navin patient|new patient|want to see doctor|see the doctor|consult doctor|doctor la dakhavayche|doctor kade jayche|parchi banwani|naam likhana|registration|डॉक्टर से मिलना|दाखवायचे आहे|पर्ची|नोंदणी|नवीन पेशंट|तपासणी|अपॉइंटमेंट)/i,
+    regex: /(भेटायचे आहे|भेटायचं आहे|doctor la bhetaycha|doctor se milna|dr se milna|checkup|parchi|dawa|appointment|bimar|register|milna hai|navin token|navin patient|new patient|want to see doctor|see the doctor|consult doctor|doctor la dakhavayche|doctor kade jayche|parchi banwani|naam likhana|registration|डॉक्टर से मिलना|दाखवायचे आहे|पर्ची|नोंदणी|नवीन पेशंट|तपासणी|अपॉइंटमेंट)/i,
     minConfidence: 0.85
   }
 ];

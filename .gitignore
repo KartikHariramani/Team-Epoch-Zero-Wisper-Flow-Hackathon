@@ -40,3 +40,13 @@ Thumbs.db
 .idea/
 *.sublime-project
 *.sublime-workspace
+
+# local smoke-test build output
+frontend/.smoke/
+
+# Runtime data & secrets
+.env
+backend/data/
+data/
+*.corrupt-*
+backend/sarvam-first-call.wav

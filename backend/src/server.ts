@@ -1,159 +1,86 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import path from 'path';
-import { parseIntent } from './services/nlp/intentParser';
-import { getLocalizedResponse } from './services/nlp/templates';
-import { QueueService } from './services/queue/queueService';
+import { config } from './config';
 import { db } from './database/db';
-import { VoiceInteractionRequest, VoiceInteractionResponse } from './types';
-import { queueRouter } from './routes/queue.routes';
-import { doctorRouter } from './routes/doctor.routes';
-import { reminderRouter } from './routes/reminder.routes';
 import { errorHandler } from './middleware/errorHandler';
+import { securityHeaders } from './security/http';
+import { ReminderService } from './services/notification/reminder.service';
+import { adminRouter } from './routes/admin.routes';
+import { authRouter } from './routes/auth.routes';
+import { publicRouter } from './routes/public.routes';
+import { queueRouter } from './routes/queue.routes';
+import { staffRouter } from './routes/staff.routes';
+import { voiceRouter } from './routes/voice.routes';
+import { speechRouter } from './routes/speech.routes';
+import { logger } from './utils/logger';
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+if (config.trustProxy) app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
-app.use(cors());
-app.use(express.json());
+app.use(securityHeaders);
+if (config.allowedOrigins.length) {
+  app.use('/api', cors({ origin: config.allowedOrigins, credentials: false, allowedHeaders: ['Content-Type', 'Authorization', 'X-Token-Number', 'X-Token-Pin'] }));
+}
+app.use(express.json({ limit: '32kb' }));
+app.use((_req, _res, next) => { db.rolloverIfNeeded(); next(); }); // cheap date compare; archives yesterday on first request of a new day
 
-// Serve static frontend in production if dist/public exists
+// Static frontend (built into backend/public). index.html + sw.js must never be cached by the browser.
 const publicDir = path.resolve(__dirname, '../public');
-app.use(express.static(publicDir));
+app.use(express.static(publicDir, {
+  setHeaders: (res, file) => {
+    if (/(index\.html|sw\.js|manifest\.json)$/.test(file)) res.setHeader('Cache-Control', 'no-cache');
+    else if (file.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+}));
 
-// Healthcheck endpoint
-app.get('/api/health', (req: Request, res: Response) => {
-  res.json({
-    status: 'healthy',
-    product: 'MediFlow Voice',
-    team: 'Team Epoch Zero',
-    timestamp: new Date().toISOString(),
-    env: process.env.NODE_ENV || 'production',
-    database: {
-      type: 'Persistent JSON/SQLite Store',
-      activeTokensCount: db.getTokens().filter(t => t.status === 'WAITING').length,
-      doctorsCount: db.getDoctors().length
-    }
-  });
+// Liveness/readiness for Docker & load balancers. No patient data.
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({ status: 'healthy', product: 'MediFlow Voice', time: new Date().toISOString(), uptimeSec: Math.round(process.uptime()) });
 });
 
-// Kamal's Voice Interaction Pipeline Endpoint
-app.post('/api/voice/interact', (req: Request, res: Response) => {
-  const { text, language = 'hi', tokenNumber } = req.body as VoiceInteractionRequest;
-
-  if (!text || typeof text !== 'string') {
-    return res.status(400).json({ error: 'Valid text input is required.' });
-  }
-
-  const intentResult = parseIntent(text, language);
-  let responseText = '';
-  let responseData: any = {};
-
-  switch (intentResult.intent) {
-    case 'REGISTER_PATIENT': {
-      const patientName = intentResult.entities.patientName || 'Patient';
-      const token = QueueService.registerPatient(patientName, language);
-      const queueStatus = QueueService.getQueueStatus(token.tokenNumber);
-      responseText = getLocalizedResponse('REGISTER_PATIENT', language, {
-        patientName: intentResult.entities.patientName,
-        tokenNumber: token.tokenNumber,
-        ahead: queueStatus.ahead,
-        minutes: queueStatus.estimatedMinutes
-      });
-      responseData = { token, queueStatus };
-      break;
-    }
-
-    case 'CHECK_WAIT_TIME':
-    case 'CHECK_QUEUE_POSITION':
-    case 'CHECK_TOKEN_STATUS': {
-      const activeTokenNumber = intentResult.entities.tokenNumber || tokenNumber;
-      const status = QueueService.getQueueStatus(activeTokenNumber);
-      responseText = getLocalizedResponse(intentResult.intent, language, {
-        tokenNumber: status.tokenNumber || 'A-101',
-        ahead: status.ahead,
-        minutes: status.estimatedMinutes,
-        status: status.status
-      });
-      responseData = { queueStatus: status };
-      break;
-    }
-
-    case 'CHECK_DOCTOR_STATUS': {
-      const doctors = db.getDoctors();
-      const doc = doctors[0];
-      responseText = getLocalizedResponse('CHECK_DOCTOR_STATUS', language, {
-        doctorName: doc ? doc.name : 'Dr. Sharma',
-        isAvailable: doc ? doc.isAvailable : true
-      });
-      responseData = { doctor: doc };
-      break;
-    }
-
-    case 'REPEAT_INFORMATION':
-    case 'HELP':
-    default: {
-      responseText = getLocalizedResponse(intentResult.intent, language);
-      break;
-    }
-  }
-
-  const response: VoiceInteractionResponse = {
-    intent: intentResult.intent,
-    responseText,
-    audioPrompt: true,
-    data: responseData
-  };
-
-  return res.json(response);
-});
-
-// Mount Modular Routes
+app.use('/api/public', publicRouter);
 app.use('/api/queue', queueRouter);
-app.use('/api/doctor', doctorRouter);
-app.use('/api/reminders', reminderRouter);
+app.use('/api/voice/speech', speechRouter);
+app.use('/api/voice', voiceRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/staff', staffRouter);
+app.use('/api/admin', adminRouter);
+app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'Unknown API route.', error: { code: 'NOT_FOUND' } }));
 
-// Centralized error handling
 app.use(errorHandler);
 
-// Fallback route to SPA index.html
-app.get('*', (req: Request, res: Response) => {
-  const indexPath = path.join(publicDir, 'index.html');
-  res.sendFile(indexPath, (err) => {
-    if (err) {
-      res.send(`
-        <!DOCTYPE html>
-        <html lang="en">
-        <head>
-          <meta charset="UTF-8">
-          <title>MediFlow Voice - Backend Active</title>
-          <style>
-            body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 2rem; text-align: center; }
-            .card { background: #1e293b; max-width: 600px; margin: 3rem auto; padding: 2rem; border-radius: 1rem; border: 1px solid #334155; }
-            h1 { color: #38bdf8; }
-            .badge { background: #0369a1; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.875rem; }
-          </style>
-        </head>
-        <body>
-          <div class="card">
-            <span class="badge">Backend Active</span>
-            <h1>MediFlow Voice</h1>
-            <p>Your Hospital. Your Language. Your Voice.</p>
-            <p>API is operational. Build frontend to view interface.</p>
-            <p><code>GET /api/health</code>: OK</p>
-          </div>
-        </body>
-        </html>
-      `);
-    }
+// SPA fallback
+app.get('*', (_req: Request, res: Response) => {
+  res.sendFile(path.join(publicDir, 'index.html'), (err) => {
+    if (err) res.status(200).type('text/plain').send('MediFlow Voice API is running. Build the frontend into backend/public to serve the app.');
   });
 });
 
-if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`[MediFlow Voice] Server running on http://localhost:${PORT}`);
-    console.log(`[MediFlow Voice] Zero external credentials required. Healthcheck at /api/health`);
+export function start(port = config.port) {
+  db.rolloverIfNeeded();
+  ReminderService.start();
+  const server = app.listen(port, () => {
+    logger.info('MediFlow Voice started', { port, env: config.nodeEnv, registrationMode: config.registrationMode, tz: config.timeZone });
+    if (db.bootstrapNotice) {
+      const n = db.bootstrapNotice;
+      // Printed once, to the console only. Change it at first sign-in.
+      process.stdout.write(`\n==== FIRST-RUN ADMIN ACCOUNT ====\n  username: ${n.username}\n  password: ${n.password}\n  (you must change it at first sign-in; it is not stored in clear text)\n=================================\n\n`);
+      db.bootstrapNotice = null;
+    }
+    if (db.adminPasswordIgnored) {
+      logger.warn('ADMIN_PASSWORD is set but an admin account already exists in the data volume, so it was NOT applied. ADMIN_PASSWORD only seeds the very first admin. To set a new admin password run: docker compose stop mediflow && docker compose run --rm mediflow node dist/cli.js reset-admin');
+    }
+    if (config.isProd && !config.sessionSecret) logger.warn('SESSION_SECRET is not set; using a generated secret stored in the database file. Set it explicitly for multi-instance deployments.');
+    if (config.isProd && config.allowedOrigins.length === 0 && !config.trustProxy) logger.warn('Running without TRUST_PROXY: behind a reverse proxy every client will share one rate-limit bucket. Set TRUST_PROXY=true.');
   });
+  const stop = (sig: string) => { logger.info(`${sig} received, flushing database`); ReminderService.stop(); db.flushSync(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
+  process.on('SIGTERM', () => stop('SIGTERM'));
+  process.on('SIGINT', () => stop('SIGINT'));
+  return server;
 }
+
+if (require.main === module) start();
 
 export default app;
