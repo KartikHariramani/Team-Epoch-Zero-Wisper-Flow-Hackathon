@@ -7,10 +7,46 @@ export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string, public retryAfterSec?: number) { super(message); }
 }
 
+const PRODUCTION_API_URL = 'https://team-epoch-zero-wisper-flow-hackathon.onrender.com/api';
+
+function resolveApiBaseUrl(): string {
+  // 1. Explicit environment variable takes highest precedence
+  const envUrl = import.meta.env.VITE_API_BASE_URL;
+  if (envUrl && typeof envUrl === 'string' && envUrl.trim()) {
+    return envUrl.trim().replace(/\/+$/, '');
+  }
+
+  // 2. Browser context checks (Vercel or external host)
+  if (typeof window !== 'undefined' && window.location) {
+    const { hostname, origin } = window.location;
+    // Running on Vercel deployment (production or preview)
+    if (hostname.endsWith('.vercel.app') || hostname === 'team-epoch-zero-wisper-flow-hackath.vercel.app') {
+      return PRODUCTION_API_URL;
+    }
+    // If frontend is hosted directly on the Render backend
+    if (origin.includes('team-epoch-zero-wisper-flow-hackathon.onrender.com')) {
+      return '/api';
+    }
+  }
+
+  // 3. In production build, default to Render backend unless on local test host
+  if (import.meta.env.PROD) {
+    if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+      return '/api';
+    }
+    return PRODUCTION_API_URL;
+  }
+
+  // 4. Default for local Vite development server (proxies /api to http://localhost:5000)
+  return '/api';
+}
+
+export const API_BASE = resolveApiBaseUrl();
+
 export async function synthesizeSpeech(text: string, language: SupportedLanguage): Promise<Blob> {
   let res: Response;
   try {
-    res = await fetch('/api/voice/speech', {
+    res = await fetch(`${API_BASE}/voice/speech`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, language }),
@@ -45,8 +81,9 @@ async function request<T>(endpoint: string, opts: { method?: string; body?: unkn
   const headers: Record<string, string> = { ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) };
   if (opts.staff && staffToken) headers.Authorization = `Bearer ${staffToken}`;
   let res: Response;
+  const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   try {
-    res = await fetch(`/api${endpoint}`, { method: opts.method || 'GET', headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
+    res = await fetch(`${API_BASE}${path}`, { method: opts.method || 'GET', headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
   } catch {
     throw new ApiError('Cannot reach the server. Check the network.', 0, 'NETWORK');
   }

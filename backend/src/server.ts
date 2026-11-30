@@ -22,19 +22,36 @@ app.disable('x-powered-by');
 app.use(securityHeaders);
 
 // CORS configuration supporting local dev, custom origins, and Vercel production frontend
-const allowedOrigins = config.allowedOrigins;
-app.use(cors({
+const isAllowedOrigin = (origin: string): boolean => {
+  if (config.allowedOrigins.includes('*')) return true;
+  if (config.allowedOrigins.includes(origin)) return true;
+  // Specific Vercel production deployment
+  if (origin === 'https://team-epoch-zero-wisper-flow-hackath.vercel.app') return true;
+  // Any Vercel preview or branch deployment for this project
+  if (/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vercel\.app$/i.test(origin)) return true;
+  // Local development origins
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  return false;
+};
+
+const corsOptions: cors.CorsOptions = {
   origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+    // Non-browser requests (curl, server-to-server, health checkers) do not provide an origin header
     if (!origin) return callback(null, true);
-    if (!allowedOrigins.length || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+    if (!config.allowedOrigins.length || isAllowedOrigin(origin)) {
       return callback(null, true);
     }
+    logger.warn('CORS request blocked for origin', { origin });
     return callback(new Error(`Origin ${origin} not allowed by CORS`));
   },
-  credentials: false,
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Token-Number', 'X-Token-Pin', 'Cache-Control'],
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
-}));
+  credentials: true,
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Token-Number', 'X-Token-Pin', 'Cache-Control', 'Accept', 'X-Requested-With'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  optionsSuccessStatus: 204
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 app.use(express.json({ limit: '32kb' }));
 app.use((_req, _res, next) => { db.rolloverIfNeeded(); next(); }); // cheap date compare; archives yesterday on first request of a new day
