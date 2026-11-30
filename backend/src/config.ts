@@ -10,9 +10,9 @@ const int = (v: string | undefined, d: number) => {
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
 function readLocalSarvamKey(): string {
-  if (process.env.SARVAM_API_KEY || NODE_ENV === 'production') return process.env.SARVAM_API_KEY || '';
+  if (process.env.SARVAM_API_KEY) return process.env.SARVAM_API_KEY;
   try {
-    const envFile = readFileSync(path.resolve(__dirname, '../../.env'), 'utf8');
+    const envFile = readFileSync(path.resolve(__dirname, '../../.env'), 'utf8').replace(/^\uFEFF/, '');
     const assignment = envFile.split(/\r?\n/).find((line) => /^\s*SARVAM_API_KEY\s*=/.test(line));
     return assignment?.slice(assignment.indexOf('=') + 1).trim().replace(/^("|')|("|')$/g, '') || '';
   } catch {
