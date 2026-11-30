@@ -1,7 +1,7 @@
 # MediFlow Voice
 
 > **Hospital deployment:** see [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for roles, daily workflow, security model and the go-live checklist. The old unauthenticated demo endpoints (`/api/queue/list`, `/api/doctor/*`, anonymous status) no longer exist.
-> Quick demo with sample data: `SEED_DEMO=true` (accounts `admin`, `reception`, `dr.sharma`, `dr.verma`; configure `DEMO_PASSWORD` in `.env` or check console for generated password). Screens: patient `/`, staff `/#/staff`, lobby TV `/#/display`.
+> Quick demo with sample data: `SEED_DEMO=true` seeds accounts `admin`, `reception`, `dr.sharma`, and `dr.verma`; set `DEMO_PASSWORD` in `.env` to choose their password (otherwise one is generated). In this demo deployment, staff can also use the passwordless **Continue to demo staff dashboard** button. Screens: patient `/`, staff `/#/staff`, lobby TV `/#/display`.
 > **Your Hospital. Your Language. Your Voice.**
 
 A voice-first, multilingual healthcare outpatient queue assistance prototype designed to break digital literacy, language, and accessibility barriers for hospital patients.
@@ -189,9 +189,9 @@ Open the URL printed by Vite (usually **`http://localhost:3000`**). If no admin 
 ---
 
 ## 14. Environment Variables
-Most features work with safe defaults. Sarvam speech generation requires `SARVAM_API_KEY` in `.env`.
+The app starts with safe defaults and does not require a `.env` file. Sarvam cloud speech generation is optional; to enable it, replace the clearly marked placeholder in `backend/src/constants.ts` with your own key before building. Never commit a working API key to a public repository. Browser speech remains available without a key.
 
-See [`.env.example`](.env.example) for the available settings. The backend loads this file automatically when started locally.
+See [`.env.example`](.env.example) for optional runtime settings. The backend loads this file automatically when started locally; Docker uses built-in defaults and the demo seed.
 
 ---
 
@@ -217,7 +217,7 @@ See [`.env.example`](.env.example) for the available settings. The backend loads
 4. Click the Microphone again and say:  
    *"Mera number kab aayega?"*  
    $\to$ The assistant answers: *"आपकी बारी लगभग 10 मिनट में आने वाली है।"*
-5. Switch to the **Doctor View** in the top navigation and click **"Call Next Patient"**.
+5. Open the staff screen at `/#/staff`, use **Continue to demo staff dashboard**, then choose a doctor view and click **"Call Next Patient"**.
 6. Switch back to the **Patient View** $\to$ Notice the real-time notification alert and audible announcement calling token `A-101`!
 
 ---
